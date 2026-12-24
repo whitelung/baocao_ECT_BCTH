@@ -1,0 +1,46 @@
+{
+ "app": "XREF_SDD-thi-cong",
+ "version": 1,
+ "source": "XREF_SDD.dwg",
+ "exportedAt": "2026-12-24T13:30:18.346Z",
+ "objectCount": 1106,
+ "doneCount": 0,
+ "donePct": 0,
+ "done": [],
+ "stats": {
+  "chieuSang": {
+   "done": 0,
+   "total": 537
+  },
+  "chieuSangBreakdown": {
+   "denDon10m": {
+    "done": 0,
+    "total": 284
+   },
+   "denDoi10m": {
+    "done": 0,
+    "total": 102
+   },
+   "denDon8m": {
+    "done": 0,
+    "total": 151
+   }
+  },
+  "trungThe": {
+   "done": 0,
+   "total": 312
+  },
+  "ttllHoGa": {
+   "done": 0,
+   "total": 102
+  },
+  "ttllPipe": {
+   "doneCount": 0,
+   "totalCount": 155,
+   "doneLengthM": 0,
+   "totalLengthM": 17212.27
+  }
+ },
+ "publishedAt": "2026-12-24T13:30:18.350Z",
+ "publishedBy": "admin"
+}
