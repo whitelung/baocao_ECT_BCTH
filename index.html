@@ -96,6 +96,23 @@ button{font-family:inherit}
 .bar{height:6px;border-radius:99px;background:#e8eef5;overflow:hidden}
 .bar.big{height:8px;background:#e2efe6}
 .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#22c55e,#16a34a);transition:width .18s ease-out}
+.bar.today-bar{background:#e0f2fe}
+.bar.today-bar i{background:linear-gradient(90deg,#22d3ee,#0284c7)}
+.today-box{margin-top:8px;padding:7px 9px;border-radius:9px;background:#ecfeff;border:1px solid #a5f3fc}
+.today-box-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px}
+.today-box-top small{font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#0e7490}
+.today-box-top b{font-size:15px;font-weight:800;color:#0369a1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.today-box-sub{font-size:11px;color:#0e7490;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+.today-pill{display:inline-flex;align-items:center;padding:1px 5px;border-radius:99px;background:#cffafe;color:#0e7490;border:1px solid #67e8f9;font-size:10.5px;font-weight:800;margin-left:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mark-kind{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:9px;font-size:12px;color:#334155}
+.mark-kind span{color:#64748b;font-weight:700}
+.mark-kind label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:700}
+.mark-kind input{accent-color:#0891b2;margin:0}
+.mark-kind .mk-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.commit-today-row{margin-top:9px;padding-top:9px;border-top:1px dashed #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.commit-today-row small{font-size:11px;color:#64748b;font-weight:600}
+.btn.today-btn{background:#ecfeff;border-color:#67e8f9;color:#0e7490;font-size:12px;padding:5px 9px}
+.btn.today-btn:hover:not(:disabled){background:#cffafe;border-color:#22d3ee}
 
 .seg{display:flex;background:#eef2f7;border-radius:9px;padding:3px;gap:3px}
 .seg button{flex:1;border:0;background:transparent;border-radius:7px;padding:7px 6px;font-size:12.5px;font-weight:700;color:#64748b;cursor:pointer;transition:background .12s,color .12s,box-shadow .12s}
@@ -147,6 +164,7 @@ button{font-family:inherit}
 .legend-card .legend div{display:flex;align-items:center;gap:7px;white-space:nowrap}
 .sw{display:inline-block;flex:0 0 auto}
 .sw.done{width:11px;height:11px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(34,197,94,.25)}
+.sw.today{width:11px;height:11px;border-radius:50%;background:#06b6d4;box-shadow:0 0 0 3px rgba(6,182,212,.30)}
 .sw.todo{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,#f59e0b 0 33%,#e11d48 33% 66%,#7c3aed 66% 100%)}
 .sw.hover{width:10px;height:10px;border-radius:50%;border:2px solid #2563eb}
 .sw.sq{width:9px;height:9px;border-radius:2px;background:#7c3aed}
@@ -297,12 +315,20 @@ body.readonly .ro-text{display:inline}
 
     <aside class="sidebar" id="sidebar">
       <section class="card summary">
-        <div class="card-kicker">Tổng khối lượng đã thi công</div>
+        <div class="card-kicker">Lũy kế khối lượng đã thi công</div>
         <div class="sum-main">
           <span id="sumPct">0%</span>
           <span id="sumFrac">0 / 0 đối tượng</span>
         </div>
         <div class="bar big"><i id="sumBar" style="width:0%"></i></div>
+        <div class="today-box" id="todayBox">
+          <div class="today-box-top">
+            <small>● Thi công trong ngày</small>
+            <b id="todayCount">+0 đối tượng</b>
+          </div>
+          <div class="bar today-bar"><i id="todayBar" style="width:0%"></i></div>
+          <div class="today-box-sub" id="todaySub">Chưa đánh dấu cấu kiện trong ngày</div>
+        </div>
         <div class="sum-grid" id="sumGrid"></div>
       </section>
 
@@ -322,10 +348,20 @@ body.readonly .ro-text{display:inline}
           <button type="button" data-mode="click" class="on">Click đánh dấu</button>
           <button type="button" data-mode="region">Kéo chọn vùng</button>
         </div>
+        <div id="clickOpts" class="mark-kind">
+          <span>Đánh dấu là:</span>
+          <label><input type="radio" name="markKind" value="2" checked> <i class="mk-dot" style="background:#06b6d4"></i> Trong ngày</label>
+          <label><input type="radio" name="markKind" value="1"> <i class="mk-dot" style="background:#16a34a"></i> Đã TC (lũy kế)</label>
+        </div>
         <div id="regionOpts" class="region-opts" hidden>
           <span>Khi kéo vùng:</span>
-          <label><input type="radio" name="regionAct" value="mark" checked> Đánh dấu đã thi công</label>
+          <label><input type="radio" name="regionAct" value="today" checked> Trong ngày</label>
+          <label><input type="radio" name="regionAct" value="mark"> Đã TC (lũy kế)</label>
           <label><input type="radio" name="regionAct" value="unmark"> Bỏ đánh dấu</label>
+        </div>
+        <div class="commit-today-row">
+          <small id="commitTodayHint">Chưa có mục trong ngày</small>
+          <button id="btnCommitToday" class="btn today-btn" type="button" disabled title="Chuyển toàn bộ cấu kiện 'Trong ngày' sang 'Đã TC trước đó (lũy kế)'">Chốt ngày → Lũy kế</button>
         </div>
         <p class="hint" id="modeHint"></p>
       </section>
@@ -344,8 +380,9 @@ body.readonly .ro-text{display:inline}
       <section class="card legend-card">
         <div class="card-kicker">Chú thích</div>
         <div class="legend">
-          <div><span class="sw done"></span> Đã thi công</div>
-          <div><span class="sw todo"></span> Chưa thi công (màu theo lớp)</div>
+          <div><span class="sw today"></span> Thi công trong ngày</div>
+          <div><span class="sw done"></span> Đã TC (lũy kế trước)</div>
+          <div><span class="sw todo"></span> Chưa TC (màu theo lớp)</div>
           <div><span class="sw hover"></span> Đang trỏ tới</div>
           <div><span class="sw sq"></span> Hố ga (hogattll)</div>
         </div>
@@ -874,6 +911,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   const RAW = window.XREF_DATA;
   const COLORS = { CHIEUSANG: '#f59e0b', TRUNGTHE: '#e11d48', TTLL: '#7c3aed' };
   const DONE = '#16a34a', DONE_DARK = '#15803d', DONE_HALO = 'rgba(34,197,94,.34)', DONE_GLOW = 'rgba(22,163,74,.85)';
+  const TODAY = '#06b6d4', TODAY_DARK = '#0891b2', TODAY_HALO = 'rgba(6,182,212,.42)', TODAY_GLOW = 'rgba(6,182,212,.92)';
   const BASE_COLOR = '#c2ccd9', BASE_TEXT = '#8a99ad';
   const STORE_KEY = 'XREF_SDD_thi_cong_v1';
   const APP_ID = 'XREF_SDD-thi-cong';
@@ -1087,11 +1125,18 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       const o = JSON.parse(raw);
       if (!o || typeof o.bits !== 'string' || o.bits.length !== N) return false;
       let any = false;
-      for (let i = 0; i < N; i++) { if (o.bits.charCodeAt(i) === 49) { state[i] = 1; any = true; } }
+      for (let i = 0; i < N; i++) {
+        const ch = o.bits.charCodeAt(i);
+        if (ch === 49) { state[i] = 1; any = true; }
+        else if (ch === 50) { state[i] = 2; any = true; }
+      }
       return any;
     } catch (e) { return false; }
   }
-  function countDone() { let n = 0; for (let i = 0; i < N; i++) if (state[i]) n++; return n; }
+  function countDone() { let n = 0; for (let i = 0; i < N; i++) if (state[i] >= 1) n++; return n; }
+  function countToday() { let n = 0; for (let i = 0; i < N; i++) if (state[i] === 2) n++; return n; }
+  function normStateVal(val) { const v = Number(val); return v === 2 ? 2 : (v ? 1 : 0); }
+  function todayIsoDate() { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
 
   function pushUndo() {
     undoStack.push(state.slice());
@@ -1117,10 +1162,10 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     if (typeof onStateChangedForSync === 'function') onStateChangedForSync();
   }
 
-  /* set a single object */
+  /* set a single object: 0=chưa TC, 1=đã TC (lũy kế trước), 2=thi công trong ngày */
   function setOne(idx, val, record) {
     if (READONLY) return false;
-    val = val ? 1 : 0;
+    val = normStateVal(val);
     if (state[idx] === val) return false;
     if (record !== false) pushUndo();
     state[idx] = val;
@@ -1129,7 +1174,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   /* set a list of indices to val; returns number changed; always records one undo if changed */
   function setMany(indices, val, record) {
     if (READONLY) return 0;
-    val = val ? 1 : 0;
+    val = normStateVal(val);
     let changed = 0, snap = null;
     if (record !== false) snap = state.slice();
     for (let k = 0; k < indices.length; k++) {
@@ -1142,6 +1187,19 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
     return changed;
   }
+  /* convert all 'today' (2) into 'previous cumulative done' (1) */
+  function commitTodayToCumulative() {
+    if (READONLY) return 0;
+    let changed = 0, snap = state.slice();
+    for (let i = 0; i < N; i++) {
+      if (state[i] === 2) { state[i] = 1; changed++; }
+    }
+    if (changed) {
+      undoStack.push(snap); if (undoStack.length > 100) undoStack.shift(); redoStack = [];
+      afterChange();
+    }
+    return changed;
+  }
 
   /* ---- statistics ---- */
   function computeStats() {
@@ -1150,46 +1208,70 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       for (const t of L.types) {
         const k = L.key + '/' + t.key;
         const ids = TYPE_INDEX[k];
-        let done = 0, len = 0, doneLen = 0;
+        let done = 0, today = 0, len = 0, doneLen = 0, todayLen = 0;
         if (t.isPipe) {
-          for (const i of ids) { const p = OBJS[i]; len += p.len; if (state[i]) { done++; doneLen += p.len; } }
+          for (const i of ids) {
+            const p = OBJS[i]; len += p.len;
+            if (state[i] >= 1) { done++; doneLen += p.len; }
+            if (state[i] === 2) { today++; todayLen += p.len; }
+          }
         } else {
-          for (const i of ids) if (state[i]) done++;
+          for (const i of ids) {
+            if (state[i] >= 1) done++;
+            if (state[i] === 2) today++;
+          }
         }
-        per[k] = { total: ids.length, done, len, doneLen, pct: ids.length ? done / ids.length * 100 : 0, lenPct: len ? doneLen / len * 100 : 0 };
+        per[k] = {
+          total: ids.length, done, today, prev: done - today,
+          len, doneLen, todayLen,
+          pct: ids.length ? done / ids.length * 100 : 0,
+          todayPct: ids.length ? today / ids.length * 100 : 0,
+          lenPct: len ? doneLen / len * 100 : 0,
+          todayLenPct: len ? todayLen / len * 100 : 0,
+        };
       }
     }
     const layers = LAYERS.map(L => {
-      let total = 0, done = 0;
-      for (const t of L.types) { const s = per[L.key + '/' + t.key]; total += s.total; done += s.done; }
-      return { key: L.key, total, done, pct: total ? done / total * 100 : 0, types: L.types.map(t => ({ key: t.key, ...per[L.key + '/' + t.key] })) };
+      let total = 0, done = 0, today = 0;
+      for (const t of L.types) { const s = per[L.key + '/' + t.key]; total += s.total; done += s.done; today += s.today; }
+      return { key: L.key, total, done, today, prev: done - today, pct: total ? done / total * 100 : 0, types: L.types.map(t => ({ key: t.key, ...per[L.key + '/' + t.key] })) };
     });
     const totalDone = countDone();
+    const totalToday = countToday();
     const pipeStat = per['TTLL/pipe'];
-    let blockDone = 0;
-    for (const b of BLOCKS) if (state[b.idx]) blockDone++;
-    return { total: N, done: totalDone, pct: N ? totalDone / N * 100 : 0, per, layers, blockTotal: NB, blockDone, pipeStat };
+    let blockDone = 0, blockToday = 0;
+    for (const b of BLOCKS) { if (state[b.idx] >= 1) blockDone++; if (state[b.idx] === 2) blockToday++; }
+    return {
+      total: N, done: totalDone, today: totalToday, prev: totalDone - totalToday,
+      pct: N ? totalDone / N * 100 : 0, todayPct: N ? totalToday / N * 100 : 0,
+      per, layers, blockTotal: NB, blockDone, blockToday, pipeStat,
+    };
   }
 
   /* ---- JSON import/export ---- */
   function buildExportObject() {
     const st = computeStats();
-    const done = [];
-    for (let i = 0; i < N; i++) if (state[i]) done.push(i);
+    const done = [], today = [];
+    for (let i = 0; i < N; i++) {
+      if (state[i] >= 1) done.push(i);
+      if (state[i] === 2) today.push(i);
+    }
     return {
-      app: APP_ID, version: 1, source: 'XREF_SDD.dwg', exportedAt: new Date().toISOString(),
+      app: APP_ID, version: 2, source: 'XREF_SDD.dwg', exportedAt: new Date().toISOString(),
       objectCount: N, doneCount: done.length, donePct: Math.round(st.pct * 100) / 100,
+      todayDate: todayIsoDate(), todayCount: today.length, todayPct: Math.round(st.todayPct * 100) / 100,
       done,
+      today,
       stats: {
-        chieuSang: { done: st.per['CHIEUSANG/den12m'].done + st.per['CHIEUSANG/dendoi_10m'].done + st.per['CHIEUSANG/don8'].done, total: st.per['CHIEUSANG/den12m'].total + st.per['CHIEUSANG/dendoi_10m'].total + st.per['CHIEUSANG/don8'].total },
+        chieuSang: { done: st.per['CHIEUSANG/den12m'].done + st.per['CHIEUSANG/dendoi_10m'].done + st.per['CHIEUSANG/don8'].done, today: st.per['CHIEUSANG/den12m'].today + st.per['CHIEUSANG/dendoi_10m'].today + st.per['CHIEUSANG/don8'].today, total: st.per['CHIEUSANG/den12m'].total + st.per['CHIEUSANG/dendoi_10m'].total + st.per['CHIEUSANG/don8'].total },
         chieuSangBreakdown: {
-          denDon10m: { done: st.per['CHIEUSANG/den12m'].done, total: st.per['CHIEUSANG/den12m'].total },
-          denDoi10m: { done: st.per['CHIEUSANG/dendoi_10m'].done, total: st.per['CHIEUSANG/dendoi_10m'].total },
-          denDon8m: { done: st.per['CHIEUSANG/don8'].done, total: st.per['CHIEUSANG/don8'].total },
+          denDon10m: { done: st.per['CHIEUSANG/den12m'].done, today: st.per['CHIEUSANG/den12m'].today, total: st.per['CHIEUSANG/den12m'].total },
+          denDoi10m: { done: st.per['CHIEUSANG/dendoi_10m'].done, today: st.per['CHIEUSANG/dendoi_10m'].today, total: st.per['CHIEUSANG/dendoi_10m'].total },
+          denDon8m: { done: st.per['CHIEUSANG/don8'].done, today: st.per['CHIEUSANG/don8'].today, total: st.per['CHIEUSANG/don8'].total },
         },
-        trungThe: { done: st.per['TRUNGTHE/tru_18m'].done + st.per['TRUNGTHE/tru_20m'].done + st.per['TRUNGTHE/tru_doi_18m'].done + st.per['TRUNGTHE/tru_doi_20m'].done, total: st.per['TRUNGTHE/tru_18m'].total + st.per['TRUNGTHE/tru_20m'].total + st.per['TRUNGTHE/tru_doi_18m'].total + st.per['TRUNGTHE/tru_doi_20m'].total },
-        ttllHoGa: { done: st.per['TTLL/hogattll'].done, total: st.per['TTLL/hogattll'].total },
-        ttllPipe: { doneCount: st.pipeStat.done, totalCount: st.pipeStat.total, doneLengthM: Math.round(st.pipeStat.doneLen * 100) / 100, totalLengthM: Math.round(st.pipeStat.len * 100) / 100 },
+        trungThe: { done: st.per['TRUNGTHE/tru_18m'].done + st.per['TRUNGTHE/tru_20m'].done + st.per['TRUNGTHE/tru_doi_18m'].done + st.per['TRUNGTHE/tru_doi_20m'].done, today: st.per['TRUNGTHE/tru_18m'].today + st.per['TRUNGTHE/tru_20m'].today + st.per['TRUNGTHE/tru_doi_18m'].today + st.per['TRUNGTHE/tru_doi_20m'].today, total: st.per['TRUNGTHE/tru_18m'].total + st.per['TRUNGTHE/tru_20m'].total + st.per['TRUNGTHE/tru_doi_18m'].total + st.per['TRUNGTHE/tru_doi_20m'].total },
+        ttllHoGa: { done: st.per['TTLL/hogattll'].done, today: st.per['TTLL/hogattll'].today, total: st.per['TTLL/hogattll'].total },
+        ttllPipe: { doneCount: st.pipeStat.done, todayCount: st.pipeStat.today, totalCount: st.pipeStat.total, doneLengthM: Math.round(st.pipeStat.doneLen * 100) / 100, todayLengthM: Math.round(st.pipeStat.todayLen * 100) / 100, totalLengthM: Math.round(st.pipeStat.len * 100) / 100 },
       },
     };
   }
@@ -1202,6 +1284,11 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     let bad = 0;
     for (const v of o.done) {
       if (Number.isInteger(v) && v >= 0 && v < N) ns[v] = 1; else bad++;
+    }
+    if (Array.isArray(o.today)) {
+      for (const v of o.today) {
+        if (Number.isInteger(v) && v >= 0 && v < N) ns[v] = 2; else bad++;
+      }
     }
     if (bad) throw new Error(`Có ${bad} chỉ số đối tượng không hợp lệ trong file.`);
     return ns;
@@ -1275,35 +1362,40 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const s = T.scale, ox = T.ox, oy = T.oy, W = o.width, H = o.height, pad = 14;
     if (!o.visible.TTLL) return;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const pipePass = (doneWanted) => {
+    const pipePass = (stWanted) => {
       const list = [];
       for (const p of PIPES) {
-        if (!!state[p.idx] !== doneWanted) continue;
+        if (state[p.idx] !== stWanted) continue;
         const x1 = ox + p.bb[0] * s, x2 = ox + p.bb[2] * s, y1 = oy - p.bb[3] * s, y2 = oy - p.bb[1] * s;
         if (x2 < -pad || x1 > W + pad || y2 < -pad || y1 > H + pad) continue;
         list.push(p);
       }
       if (!list.length) return;
-      // halo for done
-      if (doneWanted) {
+      const isDone = stWanted === 1, isToday = stWanted === 2;
+      const baseW = isToday ? (o.pipeDoneW + 0.5) : (isDone ? o.pipeDoneW : o.pipeTodoW);
+      // halo for done / today
+      if (isDone || isToday) {
         ctx.beginPath();
         for (const p of list) { if (p.idx === hover) continue; tracePipe(ctx, p, T); }
-        ctx.strokeStyle = o.pipeHalo; ctx.lineWidth = o.pipeDoneW + o.pipeHaloW; ctx.stroke();
+        ctx.strokeStyle = isToday ? o.pipeTodayHalo : o.pipeHalo;
+        ctx.lineWidth = baseW + (isToday ? o.pipeHaloW + 1.5 : o.pipeHaloW);
+        ctx.stroke();
       }
       // hover ring
       const hp = list.find(p => p.idx === hover);
       if (hp) {
         ctx.beginPath(); tracePipe(ctx, hp, T);
-        ctx.strokeStyle = '#2563eb'; ctx.lineWidth = (doneWanted ? o.pipeDoneW : o.pipeTodoW) + 4.2; ctx.stroke();
+        ctx.strokeStyle = '#2563eb'; ctx.lineWidth = baseW + 4.2; ctx.stroke();
       }
       ctx.beginPath();
       for (const p of list) tracePipe(ctx, p, T);
-      ctx.strokeStyle = doneWanted ? o.pipeDoneColor : o.pipeTodoColor;
-      ctx.lineWidth = doneWanted ? o.pipeDoneW : o.pipeTodoW;
+      ctx.strokeStyle = isToday ? o.pipeTodayColor : (isDone ? o.pipeDoneColor : o.pipeTodoColor);
+      ctx.lineWidth = baseW;
       ctx.stroke();
     };
-    pipePass(false);
-    pipePass(true);
+    pipePass(0);
+    pipePass(1);
+    pipePass(2);
   }
 
   function markerPath(ctx, layer, x, y) {
@@ -1322,14 +1414,20 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       ctx.moveTo(x, y - 3.3); ctx.lineTo(x + 3.1, y + 2.3); ctx.lineTo(x - 3.1, y + 2.3); ctx.closePath();
     }
   }
-  function drawMarker(ctx, layer, x, y, done, ms, hover) {
+  function drawMarker(ctx, layer, x, y, stVal, ms, hover) {
     const k = ms;
+    const isDone = stVal === 1, isToday = stVal === 2;
     ctx.save();
-    ctx.beginPath(); ctx.arc(x, y, (done ? 5.4 : 3.7) * k, 0, Math.PI * 2);
-    ctx.fillStyle = done ? 'rgba(34,197,94,.22)' : 'rgba(255,255,255,.88)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, (isToday ? 6.2 : (isDone ? 5.4 : 3.7)) * k, 0, Math.PI * 2);
+    ctx.fillStyle = isToday ? 'rgba(6,182,212,.28)' : (isDone ? 'rgba(34,197,94,.22)' : 'rgba(255,255,255,.88)');
+    ctx.fill();
+    if (isToday) {
+      ctx.beginPath(); ctx.arc(x, y, 4.6 * k, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(8,145,178,.55)'; ctx.lineWidth = 1.0 * Math.sqrt(k); ctx.stroke();
+    }
     ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y);
     markerPath(ctx, layer, x, y);
-    ctx.fillStyle = done ? DONE : COLORS[layer];
+    ctx.fillStyle = isToday ? TODAY : (isDone ? DONE : COLORS[layer]);
     ctx.fill();
     ctx.lineWidth = 1.05 * Math.sqrt(k); ctx.strokeStyle = '#ffffff'; ctx.stroke();
     ctx.restore();
@@ -1362,18 +1460,18 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const s = T.scale, ox = T.ox, oy = T.oy, W = o.width, H = o.height, pad = 16;
     const realThreshold = o.export ? 8.5 : 9.5;
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    for (const doneWanted of [false, true]) {
+    for (const stWanted of [0, 1, 2]) {
+      const isDone = stWanted === 1, isToday = stWanted === 2;
       const groups = new Map(), markList = [];
       let hovered = null;
       for (const b of BLOCKS) {
         if (!o.visible[b.layer]) continue;
-        const dn = !!state[b.idx];
-        if (dn !== doneWanted) continue;
+        if (state[b.idx] !== stWanted) continue;
         const x1 = ox + b.bb[0] * s, x2 = ox + b.bb[2] * s, y1 = oy - b.bb[3] * s, y2 = oy - b.bb[1] * s;
         if (x2 < -pad || x1 > W + pad || y2 < -pad || y1 > H + pad) continue;
         if (Math.max(b.w, b.h) * s >= realThreshold) {
           if (b.idx === hover) { hovered = b; continue; }
-          const col = doneWanted ? DONE_DARK : COLORS[b.layer];
+          const col = isToday ? TODAY_DARK : (isDone ? DONE_DARK : COLORS[b.layer]);
           if (!groups.has(col)) groups.set(col, []);
           groups.get(col).push(b);
         } else {
@@ -1383,20 +1481,23 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       // markers (collapsed symbols) first
       for (const b of markList) {
         const x = ox + b.cx * s, y = oy - b.cy * s;
-        drawMarker(ctx, b.layer, x, y, doneWanted, o.markerScale, b.idx === hover);
+        drawMarker(ctx, b.layer, x, y, stWanted, o.markerScale, b.idx === hover);
       }
       // real geometry grouped by colour
       for (const [col, list] of groups) {
         ctx.beginPath();
         for (const b of list) for (const p of b.prims) blockPath(ctx, p, T);
-        if (doneWanted && o.glow > 0) { ctx.shadowColor = DONE_GLOW; ctx.shadowBlur = o.glow; }
+        if ((isDone || isToday) && o.glow > 0) {
+          ctx.shadowColor = isToday ? TODAY_GLOW : DONE_GLOW;
+          ctx.shadowBlur = isToday ? o.glow + 3 : o.glow;
+        }
         ctx.strokeStyle = col;
-        ctx.lineWidth = doneWanted ? o.blockDoneW : o.blockTodoW;
+        ctx.lineWidth = isToday ? o.blockDoneW + 0.6 : (isDone ? o.blockDoneW : o.blockTodoW);
         ctx.stroke();
         ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
-        if (doneWanted) {
-          ctx.lineWidth = Math.max(0.7, o.blockDoneW - 1.1);
-          ctx.strokeStyle = DONE;
+        if (isDone || isToday) {
+          ctx.lineWidth = Math.max(0.7, (isToday ? o.blockDoneW + 0.5 : o.blockDoneW) - 1.1);
+          ctx.strokeStyle = isToday ? TODAY : DONE;
           ctx.stroke();
         }
       }
@@ -1419,6 +1520,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       export: false, visible: ALL_VISIBLE, hover: -1, markerScale: 1, glow: 7,
       baseLineW: 0.9, blockTodoW: 1.5, blockDoneW: 2.1, pipeTodoW: 1.6, pipeDoneW: 2.7, pipeHaloW: 4.5,
       pipeTodoColor: '#8b5cf6', pipeDoneColor: DONE, pipeHalo: DONE_HALO,
+      pipeTodayColor: TODAY, pipeTodayHalo: TODAY_HALO,
     }, o);
     drawBase(ctx, T, o);
     drawPipes(ctx, T, o, o.hover);
@@ -1533,14 +1635,20 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   for (const L of LAYERS) for (const t of L.types) TYPE_META[L.key + '/' + t.key] = { layer: L, type: t };
 
   function tooltipHTML(obj) {
-    const done = !!state[obj.idx];
+    const sv = state[obj.idx];
+    const stCls = sv === 2 ? 'done' : (sv === 1 ? 'done' : 'todo');
+    const stStyle = sv === 2 ? ' style="color:#22d3ee"' : '';
+    const stTxt = sv === 2 ? 'Thi công trong ngày' : (sv === 1 ? 'Đã thi công (lũy kế trước)' : 'Chưa thi công');
+    const mk = activeMarkKind();
+    const mkTxt = mk === 2 ? 'đánh dấu trong ngày' : 'đánh dấu đã TC (lũy kế)';
+    const hintHtml = READONLY ? '' : `<div class="tt-hint">Click để ${sv === mk ? 'bỏ đánh dấu' : mkTxt}</div>`;
     if (obj.kind === 'pipe') {
       return `<div class="tt-title">Tuyến ống TTLL #${obj.pipeNo}</div>` +
         `<div class="tt-row">Chiều dài hình học: <b>${fmtLen(obj.len)} m</b></div>` +
         `<div class="tt-row">${obj.n} đỉnh${obj.closed ? ' · polyline kín' : ''} · Mã P${obj.idx}</div>` +
         `<div class="tt-row">Lớp: TTLL (LWPOLYLINE)</div>` +
-        `<div class="tt-state ${done ? 'done' : 'todo'}"><i></i>${done ? 'Đã thi công' : 'Chưa thi công'}</div>` +
-        (READONLY ? '' : `<div class="tt-hint">Click để ${done ? 'bỏ đánh dấu' : 'đánh dấu đã thi công'}</div>`);
+        `<div class="tt-state ${stCls}"${stStyle}><i></i>${stTxt}</div>` +
+        hintHtml;
     }
     const m = TYPE_META[obj.layer + '/' + obj.type];
     const label = m ? m.type.label : obj.type;
@@ -1549,8 +1657,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     return `<div class="tt-title">${escHtml(label)} <span style="font-weight:500;color:#94a3b8">· ${escHtml(raw || obj.type)}</span></div>` +
       `<div class="tt-row">Lớp: ${escHtml(obj.layer)}${escHtml(layerNote)} · Mã B${obj.idx}</div>` +
       `<div class="tt-row">Tọa độ: X ${fmtCoord(obj.cx)} · Y ${fmtCoord(obj.cy)}</div>` +
-      `<div class="tt-state ${done ? 'done' : 'todo'}"><i></i>${done ? 'Đã thi công' : 'Chưa thi công'}</div>` +
-      (READONLY ? '' : `<div class="tt-hint">Click để ${done ? 'bỏ đánh dấu' : 'đánh dấu đã thi công'}</div>`);
+      `<div class="tt-state ${stCls}"${stStyle}><i></i>${stTxt}</div>` +
+      hintHtml;
   }
   function showTooltip(idx, mx, my) {
     if (idx < 0) { hideTooltip(); return; }
@@ -1579,15 +1687,22 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   }
 
   /* ---------------- click & region actions ---------------- */
+  function activeMarkKind() {
+    const v = ($('input[name="markKind"]:checked') || {}).value;
+    return v === '1' ? 1 : 2;
+  }
   function clickToggle(idx) {
     if (READONLY || idx < 0) return;
-    if (setOne(idx, !state[idx])) afterChange();
+    const target = activeMarkKind();
+    const next = state[idx] === target ? 0 : target;
+    if (setOne(idx, next)) afterChange();
   }
   function applyRegion(r) {
     if (READONLY) return;
     const x1 = Math.min(r.x1, r.x2), x2 = Math.max(r.x1, r.x2), y1 = Math.min(r.y1, r.y2), y2 = Math.max(r.y1, r.y2);
     const T = getT(), s = T.scale, ox = T.ox, oy = T.oy;
-    const val = ($('input[name="regionAct"]:checked') || {}).value === 'unmark' ? 0 : 1;
+    const act = ($('input[name="regionAct"]:checked') || {}).value;
+    const val = act === 'unmark' ? 0 : (act === 'mark' ? 1 : 2);
     const ids = [];
     for (const b of BLOCKS) {
       if (!visible[b.layer]) continue;
@@ -1600,7 +1715,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       if (inside) ids.push(p.idx);
     }
     const changed = setMany(ids, val, true);
-    if (ids.length && changed) toast(`${val ? 'Đã đánh dấu' : 'Đã bỏ đánh dấu'} ${fmtInt(changed)} đối tượng trong vùng chọn.`, 'ok', 1800);
+    const label = val === 2 ? 'Đã đánh dấu trong ngày' : (val === 1 ? 'Đã đánh dấu lũy kế' : 'Đã bỏ đánh dấu');
+    if (ids.length && changed) toast(`${label} ${fmtInt(changed)} đối tượng trong vùng chọn.`, 'ok', 1800);
     else if (!ids.length) toast('Không có đối tượng nào trong vùng chọn.', '', 1600);
   }
 
@@ -1687,15 +1803,16 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     if (READONLY) { mode = 'click'; return; }
     mode = m === 'region' ? 'region' : 'click';
     $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    const co = $('#clickOpts'); if (co) co.hidden = mode !== 'click';
     const ro = $('#regionOpts'); if (ro) ro.hidden = mode !== 'region';
     const hint = $('#modeHint');
     if (hint) hint.innerHTML = mode === 'click'
-      ? '<b>Click đánh dấu:</b> click từng đối tượng để bật/tắt “đã thi công”. Kéo chuột để di chuyển bản vẽ, cuộn để thu phóng.'
-      : '<b>Kéo chọn vùng:</b> kéo chuột tạo khung chữ nhật — mọi đối tượng (thuộc lớp đang hiện) nằm trong khung sẽ được đánh dấu hoặc bỏ đánh dấu theo tuỳ chọn. Giữ <b>Space</b> hoặc chuột giữa để di chuyển.';
+      ? '<b>Click đánh dấu:</b> chọn loại đánh dấu (<i>Trong ngày</i> màu xanh lam nổi bật hoặc <i>Đã TC lũy kế</i> xanh lá) rồi click đối tượng. Bấm <b>Chốt ngày → Lũy kế</b> khi kết thúc ngày.'
+      : '<b>Kéo chọn vùng:</b> kéo chuột tạo khung chữ nhật — mọi đối tượng (thuộc lớp đang hiện) nằm trong khung sẽ được gán theo tùy chọn. Giữ <b>Space</b> hoặc chuột giữa để di chuyển.';
     const chip = $('#modeChip');
     if (chip) chip.innerHTML = mode === 'click'
-      ? '<b>Click</b> đối tượng để bật/tắt đã thi công · <b>Kéo</b> để di chuyển · <b>Cuộn</b> để thu phóng'
-      : '<b>Kéo chọn vùng</b> để đánh dấu / bỏ đánh dấu · Giữ <b>Space</b> hoặc chuột giữa để di chuyển · <b>Cuộn</b> để thu phóng';
+      ? '<b>Click</b> đối tượng để đánh dấu (<b>Xanh lam</b> = trong ngày · <b>Xanh lá</b> = lũy kế) · <b>Kéo</b> di chuyển · <b>Cuộn</b> thu phóng'
+      : '<b>Kéo chọn vùng</b> để đánh dấu trong ngày / lũy kế / bỏ · Giữ <b>Space</b> hoặc chuột giữa để di chuyển';
     cv.style.cursor = mode === 'region' ? 'crosshair' : '';
     cv.classList.toggle('cursor-crosshair', mode === 'region');
   }
@@ -1767,17 +1884,34 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     $('#sumFrac').textContent = `${fmtInt(st.done)} / ${fmtInt(st.total)} đối tượng`;
     $('#sumBar').style.width = st.pct.toFixed(1) + '%';
     const ps = st.pipeStat;
+    const tCountEl = $('#todayCount'), tBarEl = $('#todayBar'), tSubEl = $('#todaySub');
+    if (tCountEl) tCountEl.textContent = `+${fmtInt(st.today)} đối tượng`;
+    if (tBarEl) tBarEl.style.width = st.todayPct.toFixed(1) + '%';
+    if (tSubEl) {
+      if (st.today > 0) {
+        const parts = [`+${fmtInt(st.blockToday)} cấu kiện`];
+        if (ps.today > 0) parts.push(`+${fmtInt(ps.today)} tuyến (${fmtLen(ps.todayLen)} m)`);
+        tSubEl.textContent = parts.join(' · ') + ` · Trước đó: ${fmtInt(st.prev)} → Lũy kế: ${fmtInt(st.done)}`;
+      } else {
+        tSubEl.textContent = `Chưa đánh dấu cấu kiện trong ngày · Lũy kế: ${fmtInt(st.done)} đối tượng`;
+      }
+    }
+    const cBtn = $('#btnCommitToday'), cHint = $('#commitTodayHint');
+    if (cBtn) cBtn.disabled = st.today === 0;
+    if (cHint) cHint.textContent = st.today > 0 ? `Đang có ${fmtInt(st.today)} mục trong ngày` : 'Chưa có mục trong ngày';
     const L = k => st.layers.find(l => l.key === k);
     const HX = { cs: '#f59e0b', tt: '#e11d48', ttll: '#7c3aed', pipe: '#8b5cf6' };
     const cs = L('CHIEUSANG'), tt = L('TRUNGTHE'), ttll = L('TTLL');
+    const tp = n => n > 0 ? `<span class="today-pill">+${fmtInt(n)}</span>` : '';
+    const tpLen = (n, m) => n > 0 ? `<span class="today-pill">+${fmtLen(m)} m</span>` : '';
     $('#sumGrid').innerHTML = `
-      <div class="sum-item wide"><small><i style="background:${HX.pipe}"></i>Chiều dài ống TTLL đã thi công</small>
-        <b>${fmtLen(ps.doneLen)} <em>/ ${fmtLen(ps.len)} m</em></b>
+      <div class="sum-item wide"><small><i style="background:${HX.pipe}"></i>Chiều dài ống TTLL lũy kế</small>
+        <b>${fmtLen(ps.doneLen)} <em>/ ${fmtLen(ps.len)} m</em>${tpLen(ps.today, ps.todayLen)}</b>
         <div class="bar" style="margin-top:6px"><i style="width:${ps.lenPct.toFixed(1)}%"></i></div></div>
-      <div class="sum-item"><small><i style="background:${HX.cs}"></i>CHIẾU SÁNG</small><b>${fmtInt(cs.done)} <em>/ ${fmtInt(cs.total)}</em></b></div>
-      <div class="sum-item"><small><i style="background:${HX.tt}"></i>TRUNG THẾ</small><b>${fmtInt(tt.done)} <em>/ ${fmtInt(tt.total)}</em></b></div>
-      <div class="sum-item"><small><i style="background:${HX.ttll}"></i>TTLL (hố ga + tuyến)</small><b>${fmtInt(ttll.done)} <em>/ ${fmtInt(ttll.total)}</em></b></div>
-      <div class="sum-item"><small><i style="background:${HX.pipe}"></i>Tuyến ống TTLL</small><b>${fmtInt(ps.done)} <em>/ ${fmtInt(ps.total)} tuyến</em></b></div>`;
+      <div class="sum-item"><small><i style="background:${HX.cs}"></i>CHIẾU SÁNG</small><b>${fmtInt(cs.done)} <em>/ ${fmtInt(cs.total)}</em>${tp(cs.today)}</b></div>
+      <div class="sum-item"><small><i style="background:${HX.tt}"></i>TRUNG THẾ</small><b>${fmtInt(tt.done)} <em>/ ${fmtInt(tt.total)}</em>${tp(tt.today)}</b></div>
+      <div class="sum-item"><small><i style="background:${HX.ttll}"></i>TTLL (hố ga + tuyến)</small><b>${fmtInt(ttll.done)} <em>/ ${fmtInt(ttll.total)}</em>${tp(ttll.today)}</b></div>
+      <div class="sum-item"><small><i style="background:${HX.pipe}"></i>Tuyến ống TTLL</small><b>${fmtInt(ps.done)} <em>/ ${fmtInt(ps.total)} tuyến</em>${tp(ps.today)}</b></div>`;
 
     // stats table
     let html = '';
@@ -1787,7 +1921,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         <div class="st-head">
           <span class="st-dot" style="background:${lay.color}"></span>
           <div class="st-title"><b>${escHtml(lay.title)}</b><small>${escHtml(lay.sub)}</small></div>
-          <span class="st-count"><b>${fmtInt(ls.done)}</b> / ${fmtInt(ls.total)}</span>
+          <span class="st-count"><b>${fmtInt(ls.done)}</b> / ${fmtInt(ls.total)}${tp(ls.today)}</span>
           ${READONLY ? '' : `<div class="st-head-btns">
             <button class="mini-btn" data-act="all" data-scope="layer" data-layer="${lay.key}" title="Đánh dấu tất cả đối tượng lớp ${lay.title}">Tất cả</button>
             <button class="mini-btn" data-act="none" data-scope="layer" data-layer="${lay.key}" title="Bỏ đánh dấu tất cả đối tượng lớp ${lay.title}">Bỏ</button>
@@ -1798,8 +1932,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         const td = lay.types.find(t => t.key === ts.key);
         const pct = td.isPipe ? ts.lenPct : ts.pct;
         const valHtml = td.isPipe
-          ? `<b>${fmtLen(ts.doneLen)}</b> / ${fmtLen(ts.len)} m<br><span style="font-size:11px;color:#94a3b8">${fmtInt(ts.done)} / ${fmtInt(ts.total)} tuyến</span>`
-          : `<b>${fmtInt(ts.done)}</b> / ${fmtInt(ts.total)}`;
+          ? `<b>${fmtLen(ts.doneLen)}</b> / ${fmtLen(ts.len)} m${tpLen(ts.today, ts.todayLen)}<br><span style="font-size:11px;color:#94a3b8">${fmtInt(ts.done)} / ${fmtInt(ts.total)} tuyến${ts.today > 0 ? ` (+${fmtInt(ts.today)} hôm nay)` : ''}</span>`
+          : `<b>${fmtInt(ts.done)}</b> / ${fmtInt(ts.total)}${tp(ts.today)}`;
         html += `<div class="st-row${td.isPipe ? ' is-pipe' : ''}">
           <div class="st-row-top">
             <div class="st-name"><span>${escHtml(td.label)}</span><small>${escHtml(td.code)} · ${td.unit}${td.isPipe ? ' · chiều dài hình học' : ''}</small></div>
@@ -1857,9 +1991,22 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       let ids;
       if (scope === 'layer') ids = LAYER_INDEX[btn.dataset.layer] || [];
       else ids = TYPE_INDEX[btn.dataset.key] || [];
-      const changed = setMany(ids, act === 'all' ? 1 : 0, true);
-      if (!changed) toast(act === 'all' ? 'Tất cả đối tượng này đã được đánh dấu.' : 'Không có đánh dấu nào để bỏ.', '', 1400);
+      const targetVal = act === 'all' ? activeMarkKind() : 0;
+      const changed = setMany(ids, targetVal, true);
+      if (!changed) toast(act === 'all' ? 'Tất cả đối tượng này đã ở trạng thái đang chọn.' : 'Không có đánh dấu nào để bỏ.', '', 1400);
     });
+
+    // commit today -> cumulative
+    const btnCommit = $('#btnCommitToday');
+    if (btnCommit) {
+      btnCommit.addEventListener('click', () => {
+        const n = countToday();
+        if (!n) return;
+        if (!window.confirm(`Chốt ngày: chuyển toàn bộ ${fmtInt(n)} đối tượng "Thi công trong ngày" (xanh lam) sang "Đã TC lũy kế trước" (xanh lá)?\n(Có thể hoàn tác bằng Ctrl+Z)`)) return;
+        const ch = commitTodayToCumulative();
+        if (ch) toast(`Đã chốt ngày: chuyển ${fmtInt(ch)} đối tượng vào lũy kế.`, 'ok', 2400);
+      });
+    }
 
     // mode buttons
     $('#modeSeg').addEventListener('click', e => {
@@ -1940,36 +2087,40 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   function drawExportTable(ctx, st, x0, y0) {
     const cur0 = y0;
     let cur = cur0;
-    const colName = x0 + 4, colUnit = x0 + 59.5, colDone = x0 + 84, colTotal = x0 + 100, colPct = x0 + 116.5;
+    const colName = x0 + 3.5, colUnit = x0 + 49.5, colToday = x0 + 66.5, colDone = x0 + 84.5, colTotal = x0 + 101.5, colPct = x0 + 117;
     // header
     ctx.fillStyle = '#eef2f7'; rrect(ctx, x0, cur, 118, 6.6, 1.2); ctx.fill();
-    txt(ctx, 'HẠNG MỤC', x0 + 2.5, cur + 4.35, 2.45, '#64748b', 800);
-    txt(ctx, 'ĐVT', colUnit, cur + 4.35, 2.45, '#64748b', 800, 'center');
-    txt(ctx, 'ĐÃ TC', colDone, cur + 4.35, 2.45, '#64748b', 800, 'right');
-    txt(ctx, 'TỔNG', colTotal, cur + 4.35, 2.45, '#64748b', 800, 'right');
-    txt(ctx, '%', colPct, cur + 4.35, 2.45, '#64748b', 800, 'right');
+    txt(ctx, 'HẠNG MỤC', x0 + 2.5, cur + 4.35, 2.35, '#64748b', 800);
+    txt(ctx, 'ĐVT', colUnit, cur + 4.35, 2.35, '#64748b', 800, 'center');
+    txt(ctx, 'TRONG NGÀY', colToday, cur + 4.35, 2.15, '#0e7490', 800, 'right');
+    txt(ctx, 'LŨY KẾ', colDone, cur + 4.35, 2.35, '#15803d', 800, 'right');
+    txt(ctx, 'TỔNG', colTotal, cur + 4.35, 2.35, '#64748b', 800, 'right');
+    txt(ctx, '%', colPct, cur + 4.35, 2.35, '#64748b', 800, 'right');
     cur += 6.6;
     for (const lay of LAYERS) {
       const ls = st.layers.find(l => l.key === lay.key);
       cur += 0.8;
       ctx.fillStyle = hexA(lay.color, 0.10); rrect(ctx, x0, cur, 118, 6.4, 1.1); ctx.fill();
       ctx.fillStyle = lay.color; rrect(ctx, x0, cur, 1.5, 6.4, 0.6); ctx.fill();
-      txt(ctx, lay.title, colName, cur + 4.25, 2.85, '#0f172a', 800);
-      txt(ctx, `${fmtInt(ls.done)}/${fmtInt(ls.total)}`, colPct, cur + 4.25, 2.75, '#334155', 800, 'right');
+      txt(ctx, lay.title, colName, cur + 4.25, 2.8, '#0f172a', 800);
+      if (ls.today > 0) txt(ctx, `+${fmtInt(ls.today)}`, colToday, cur + 4.25, 2.55, '#0e7490', 800, 'right');
+      txt(ctx, `${fmtInt(ls.done)}/${fmtInt(ls.total)}`, colPct, cur + 4.25, 2.7, '#334155', 800, 'right');
       cur += 6.4;
       for (const ts of ls.types) {
         const td = lay.types.find(t => t.key === ts.key);
         const rh = 5.75, by = cur + rh / 2 + 1.0;
-        txt(ctx, td.label, colName, by, 2.8, '#334155', 600);
-        txt(ctx, td.unit, colUnit, by, 2.5, '#64748b', 600, 'center');
+        txt(ctx, td.label, colName, by, 2.7, '#334155', 600);
+        txt(ctx, td.unit, colUnit, by, 2.4, '#64748b', 600, 'center');
         if (td.isPipe) {
-          txt(ctx, fmtLen(ts.doneLen), colDone, by, 2.85, ts.doneLen > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
-          txt(ctx, fmtLen(ts.len), colTotal, by, 2.65, '#475569', 600, 'right');
-          txt(ctx, fmtPct(ts.lenPct), colPct, by, 2.5, '#64748b', 600, 'right');
+          txt(ctx, ts.todayLen > 0 ? `+${fmtLen(ts.todayLen)}` : '—', colToday, by, 2.6, ts.todayLen > 0 ? TODAY_DARK : '#cbd5e1', ts.todayLen > 0 ? 800 : 600, 'right');
+          txt(ctx, fmtLen(ts.doneLen), colDone, by, 2.75, ts.doneLen > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
+          txt(ctx, fmtLen(ts.len), colTotal, by, 2.55, '#475569', 600, 'right');
+          txt(ctx, fmtPct(ts.lenPct), colPct, by, 2.4, '#64748b', 600, 'right');
         } else {
-          txt(ctx, fmtInt(ts.done), colDone, by, 2.85, ts.done > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
-          txt(ctx, fmtInt(ts.total), colTotal, by, 2.65, '#475569', 600, 'right');
-          txt(ctx, fmtPct(ts.pct), colPct, by, 2.5, '#64748b', 600, 'right');
+          txt(ctx, ts.today > 0 ? `+${fmtInt(ts.today)}` : '—', colToday, by, 2.6, ts.today > 0 ? TODAY_DARK : '#cbd5e1', ts.today > 0 ? 800 : 600, 'right');
+          txt(ctx, fmtInt(ts.done), colDone, by, 2.75, ts.done > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
+          txt(ctx, fmtInt(ts.total), colTotal, by, 2.55, '#475569', 600, 'right');
+          txt(ctx, fmtPct(ts.pct), colPct, by, 2.4, '#64748b', 600, 'right');
         }
         ctx.strokeStyle = '#e8edf3'; ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(x0 + 1, cur + rh); ctx.lineTo(x0 + 117, cur + rh); ctx.stroke();
         cur += rh;
@@ -1979,12 +2130,13 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const th = 8.2;
     ctx.fillStyle = '#ecfdf5'; rrect(ctx, x0, cur, 118, th, 1.3); ctx.fill();
     ctx.strokeStyle = '#86efac'; ctx.lineWidth = 0.28; ctx.stroke();
-    txt(ctx, 'TỔNG CỘNG (đối tượng)', colName, cur + th / 2 + 1.05, 2.95, '#14532d', 800);
+    txt(ctx, 'TỔNG CỘNG (đối tượng)', colName, cur + th / 2 + 1.05, 2.75, '#14532d', 800);
     const by = cur + th / 2 + 1.05;
-    txt(ctx, '—', colUnit, by, 2.5, '#64748b', 600, 'center');
-    txt(ctx, fmtInt(st.done), colDone, by, 3.1, DONE_DARK, 800, 'right');
-    txt(ctx, fmtInt(st.total), colTotal, by, 2.8, '#14532d', 700, 'right');
-    txt(ctx, fmtPct(st.pct), colPct, by, 2.75, DONE_DARK, 800, 'right');
+    txt(ctx, '—', colUnit, by, 2.4, '#64748b', 600, 'center');
+    txt(ctx, st.today > 0 ? `+${fmtInt(st.today)}` : '0', colToday, by, 2.85, st.today > 0 ? TODAY_DARK : '#64748b', 800, 'right');
+    txt(ctx, fmtInt(st.done), colDone, by, 2.95, DONE_DARK, 800, 'right');
+    txt(ctx, fmtInt(st.total), colTotal, by, 2.65, '#14532d', 700, 'right');
+    txt(ctx, fmtPct(st.pct), colPct, by, 2.65, DONE_DARK, 800, 'right');
     cur += th;
     return cur;
   }
@@ -1992,7 +2144,11 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   function drawLegendItem(ctx, kind, layer, x, y, label) {
     // y is the vertical centre of the row; x is left of the icon area
     if (kind === 'dot') {
-      if (layer === 'done') {
+      if (layer === 'today') {
+        ctx.beginPath(); ctx.arc(x + 2.2, y, 2.45, 0, Math.PI * 2); ctx.fillStyle = 'rgba(6,182,212,.28)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(x + 2.2, y, 1.4, 0, Math.PI * 2); ctx.fillStyle = TODAY; ctx.fill();
+        ctx.lineWidth = 0.25; ctx.strokeStyle = '#ecfeff'; ctx.stroke();
+      } else if (layer === 'done') {
         ctx.beginPath(); ctx.arc(x + 2.2, y, 2.3, 0, Math.PI * 2); ctx.fillStyle = 'rgba(34,197,94,.24)'; ctx.fill();
         ctx.beginPath(); ctx.arc(x + 2.2, y, 1.35, 0, Math.PI * 2); ctx.fillStyle = DONE; ctx.fill();
         ctx.lineWidth = 0.25; ctx.strokeStyle = '#f0fdf4'; ctx.stroke();
@@ -2006,7 +2162,10 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       }
     } else if (kind === 'line') {
       ctx.lineCap = 'round';
-      if (layer === 'done') {
+      if (layer === 'today') {
+        ctx.beginPath(); ctx.moveTo(x - 0.3, y); ctx.lineTo(x + 4.9, y); ctx.strokeStyle = 'rgba(6,182,212,.38)'; ctx.lineWidth = 2.4; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - 0.3, y); ctx.lineTo(x + 4.9, y); ctx.strokeStyle = TODAY_DARK; ctx.lineWidth = 0.95; ctx.stroke();
+      } else if (layer === 'done') {
         ctx.beginPath(); ctx.moveTo(x - 0.3, y); ctx.lineTo(x + 4.9, y); ctx.strokeStyle = 'rgba(34,197,94,.32)'; ctx.lineWidth = 2.2; ctx.stroke();
         ctx.beginPath(); ctx.moveTo(x - 0.3, y); ctx.lineTo(x + 4.9, y); ctx.strokeStyle = DONE_DARK; ctx.lineWidth = 0.9; ctx.stroke();
       } else if (layer === 'base') {
@@ -2109,10 +2268,11 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     // summary card
     ctx.fillStyle = '#f6fbf7'; rrect(ctx, RX, 35, RW, 31.5, 2.4); ctx.fill();
     ctx.strokeStyle = '#cfe9d8'; ctx.lineWidth = 0.3; ctx.stroke();
-    txt(ctx, 'TỶ LỆ HOÀN THÀNH', RX + 4, 42.3, 2.5, '#64748b', 800);
+    txt(ctx, 'LŨY KẾ HOÀN THÀNH', RX + 4, 42.3, 2.5, '#64748b', 800);
     txt(ctx, fmtPct(st.pct), RX + 4, 54.4, 12.2, DONE_DARK, 800);
-    txt(ctx, `${fmtInt(st.done)} / ${fmtInt(st.total)} đối tượng`, RX + RW - 4, 51.2, 2.9, '#334155', 700, 'right');
-    txt(ctx, `Cấu kiện: ${fmtInt(st.blockDone)}/${fmtInt(st.blockTotal)} · Tuyến: ${fmtInt(st.pipeStat.done)}/${fmtInt(st.pipeStat.total)}`, RX + RW - 4, 55.0, 2.45, '#64748b', 600, 'right');
+    txt(ctx, `${fmtInt(st.done)} / ${fmtInt(st.total)} đối tượng`, RX + RW - 4, 49.4, 2.9, '#334155', 700, 'right');
+    txt(ctx, `Trong ngày: +${fmtInt(st.today)} đối tượng` + (st.pipeStat.today > 0 ? ` (+${fmtLen(st.pipeStat.todayLen)} m ống)` : ''), RX + RW - 4, 53.1, 2.5, st.today > 0 ? TODAY_DARK : '#64748b', 800, 'right');
+    txt(ctx, `Trước đó: ${fmtInt(st.prev)} · Cấu kiện: ${fmtInt(st.blockDone)}/${fmtInt(st.blockTotal)}`, RX + RW - 4, 56.6, 2.3, '#64748b', 600, 'right');
     // progress bar
     ctx.fillStyle = '#dcefe3'; rrect(ctx, RX + 4, 59.3, RW - 8, 2.9, 1.45); ctx.fill();
     if (st.pct > 0) {
@@ -2154,13 +2314,14 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.28; ctx.stroke();
     txt(ctx, 'CHÚ THÍCH', RX + 4, legY + 4.9, 2.5, '#64748b', 800);
     const ly0 = legY + 9.9, lh = 5.0, cA = RX + 4, cB = RX + 63;
-    drawLegendItem(ctx, 'dot', 'done', cA, ly0, 'Đã thi công (nổi xanh lá)');
-    drawLegendItem(ctx, 'dot', 'CHIEUSANG', cB, ly0, 'Chiếu sáng – chưa TC');
-    drawLegendItem(ctx, 'dot', 'TRUNGTHE', cA, ly0 + lh, 'Trung thế – chưa TC');
-    drawLegendItem(ctx, 'dot', 'TTLL', cB, ly0 + lh, 'Hố ga TTLL – chưa TC');
-    drawLegendItem(ctx, 'line', 'TTLL', cA, ly0 + 2 * lh, 'Tuyến ống TTLL – chưa TC');
-    drawLegendItem(ctx, 'line', 'done', cB, ly0 + 2 * lh, 'Tuyến ống đã thi công');
-    drawLegendItem(ctx, 'line', 'base', cA, ly0 + 3 * lh, 'Nền hiện trạng / đường');
+    drawLegendItem(ctx, 'dot', 'today', cA, ly0, 'Thi công trong ngày (xanh lam)');
+    drawLegendItem(ctx, 'dot', 'done', cB, ly0, 'Đã TC (lũy kế trước)');
+    drawLegendItem(ctx, 'dot', 'CHIEUSANG', cA, ly0 + lh, 'Chiếu sáng – chưa TC');
+    drawLegendItem(ctx, 'dot', 'TRUNGTHE', cB, ly0 + lh, 'Trung thế – chưa TC');
+    drawLegendItem(ctx, 'line', 'today', cA, ly0 + 2 * lh, 'Tuyến ống – trong ngày');
+    drawLegendItem(ctx, 'line', 'done', cB, ly0 + 2 * lh, 'Tuyến ống – lũy kế trước');
+    drawLegendItem(ctx, 'line', 'TTLL', cA, ly0 + 3 * lh, 'Tuyến ống – chưa TC');
+    drawLegendItem(ctx, 'line', 'base', cB, ly0 + 3 * lh, 'Nền hiện trạng / đường');
     txt(ctx, 'Ký hiệu thu nhỏ thành điểm màu khi xem toàn cảnh; phóng to để thấy hình dạng gốc.', RX + 4, legY + legH - 2.5, 2.15, '#94a3b8', 600, 'left', 'alphabetic', true);
 
     // notes
@@ -2260,7 +2421,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   function pubConfigured(s) { return !!(s && s.owner && s.repo && s.token); }
   function stateHash() {
     let h = 0x811c9dc5;
-    for (let i = 0; i < N; i++) { h ^= state[i] ? 49 : 48; h = Math.imul(h, 0x01000193); }
+    for (let i = 0; i < N; i++) { h ^= (48 + state[i]); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(16);
   }
   function b64Utf8(str) {
