@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XREF_SDD.dwg · Sơ đồ thi công &amp; khối lượng</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='25' font-weight='700' text-anchor='middle' fill='white'%3ESDD%3C/text%3E%3C/svg%3E">
+<title>BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&amp;T</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='32' y='40' font-family='Arial,sans-serif' font-size='18' font-weight='800' text-anchor='middle' fill='white'%3EEC%26T%3C/text%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#edf1f6; --panel:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
@@ -152,7 +152,9 @@ button{font-family:inherit}
 .sw.sq{width:9px;height:9px;border-radius:2px;background:#7c3aed}
 
 /* ---------- read-only public viewer ---------- */
-.brand-title-row{display:flex;align-items:center;gap:7px;min-width:0}
+.brand-title-row{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap}
+.live-clock{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto}
+.brand-title-short{display:none}
 .ro-badge{display:none;align-items:center;padding:2px 7px;border-radius:99px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:10px;font-weight:800;letter-spacing:.7px;white-space:nowrap;flex:0 0 auto}
 .admin-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:99px;background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:10px;font-weight:800;letter-spacing:.7px;white-space:nowrap;flex:0 0 auto}
 body.readonly .ro-badge{display:inline-flex}
@@ -217,7 +219,10 @@ body.readonly .ro-text{display:inline}
   body{overflow:auto}
   #appRoot{height:auto;min-height:100vh}
   .topbar{padding:8px 12px}
-  .brand h1{font-size:14px}
+  .brand h1{font-size:13.5px;white-space:normal;line-height:1.25}
+  .brand-title-full{display:none}
+  .brand-title-short{display:inline}
+  .live-clock{font-size:10.5px;padding:2px 7px}
   .workspace{flex-direction:column}
   .stage{height:58vh;min-height:360px;flex:0 0 auto}
   .sidebar{width:100%;flex:0 0 auto;border-left:0;border-top:1px solid var(--line)}
@@ -237,10 +242,11 @@ body.readonly .ro-text{display:inline}
 <div id="appRoot">
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark">SDD</div>
+      <div class="brand-mark" style="font-size:10.5px;letter-spacing:.2px">EC&amp;T</div>
       <div class="brand-txt">
         <div class="brand-title-row">
-          <h1>XREF_SDD.dwg <span>· Sơ đồ đã thi công</span></h1>
+          <h1><span class="brand-title-full" style="font-weight:800;color:var(--ink)">BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&amp;T</span><span class="brand-title-short" style="font-weight:800;color:var(--ink)">BC TC KHU 01 - EC&amp;T</span></h1>
+          <span id="liveClock" class="live-clock" title="Ngày giờ hiện tại">--/--/---- --:--:--</span>
           <span id="roBadge" class="ro-badge" title="Chế độ chỉ xem – không thể đánh dấu hay chỉnh sửa">CHỈ XEM</span>
           <span id="adminBadge" class="admin-badge admin-only" title="Đang ở chế độ quản trị – có thể chỉnh sửa">ADMIN</span>
         </div>
@@ -2032,8 +2038,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const grd = ctx.createLinearGradient(15, 14, 28, 27);
     grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(0.6, '#2563eb'); grd.addColorStop(1, '#0ea5e9');
     ctx.fillStyle = grd; rrect(ctx, 15, 14, 13, 13, 2.6); ctx.fill();
-    txt(ctx, 'SDD', 21.5, 22.35, 3.9, '#ffffff', 800, 'center');
-    txt(ctx, 'SƠ ĐỒ ĐÃ THI CÔNG · XREF_SDD.dwg', 31.5, 20.3, 6.0, '#0f172a', 800);
+    txt(ctx, 'EC&T', 21.5, 22.0, 3.25, '#ffffff', 800, 'center');
+    txt(ctx, 'BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&T', 31.5, 20.3, 5.2, '#0f172a', 800);
     txt(ctx, 'Hệ thống Chiếu sáng · Trung thế · TTLL — Sơ đồ tổng thể & bảng khối lượng', 31.5, 26.2, 3.05, '#64748b', 600);
     txt(ctx, `Ngày xuất: ${nowDisplay()}`, 405, 19.1, 3.05, '#334155', 700, 'right');
     txt(ctx, 'Đơn vị: mét (m) · Hệ tọa độ theo bản vẽ gốc · Khổ A3 ngang', 405, 24.6, 2.65, '#64748b', 600, 'right');
@@ -2175,8 +2181,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
 
     // footer
-    txt(ctx, 'XREF_SDD.dwg · Sơ đồ thi công & khối lượng', 15, 285.2, 2.25, '#94a3b8', 600);
-    txt(ctx, `Xuất từ ứng dụng HTML nội bộ · ${nowDisplay()} · Trang 1/1`, 405, 285.2, 2.25, '#94a3b8', 600, 'right');
+    txt(ctx, 'BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&T · Sơ đồ thi công & khối lượng', 15, 285.2, 2.25, '#94a3b8', 600);
+    txt(ctx, `Xuất từ báo cáo trực tuyến · ${nowDisplay()} · Trang 1/1`, 405, 285.2, 2.25, '#94a3b8', 600, 'right');
 
     return canvas;
   }
@@ -2194,15 +2200,15 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       const stamp = nowStamp();
       if (kind === 'png') {
         const blob = await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('Không tạo được PNG (có thể thiếu bộ nhớ).')), 'image/png'));
-        downloadBlob(blob, `XREF_SDD_thi_cong_${stamp}.png`);
+        downloadBlob(blob, `BC_THI_CONG_KHU01_ECT_${stamp}.png`);
         toast('Đã xuất ảnh PNG A3 (4961 × 3508 px).', 'ok', 2400);
       } else {
         if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('Không tìm thấy thư viện jsPDF.');
         const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true });
         const jpg = canvas.toDataURL('image/jpeg', 0.95);
         pdf.addImage(jpg, 'JPEG', 0, 0, 420, 297, undefined, 'FAST');
-        pdf.setProperties({ title: 'XREF_SDD - So do da thi cong & khoi luong', subject: 'Bảng khối lượng đã thi công', creator: 'XREF_SDD viewer' });
-        pdf.save(`XREF_SDD_thi_cong_${stamp}.pdf`);
+        pdf.setProperties({ title: 'BAO CAO THI CONG KHU 01 - NHA THAU EC&T', subject: 'Bảng khối lượng đã thi công', creator: 'EC&T viewer' });
+        pdf.save(`BC_THI_CONG_KHU01_ECT_${stamp}.pdf`);
         toast('Đã xuất file PDF A3 ngang.', 'ok', 2400);
       }
       canvas.width = 0; canvas.height = 0;
@@ -2719,8 +2725,19 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   /* ============================================================
    *  7. Boot
    * ============================================================ */
+  function startLiveClock() {
+    const el = $('#liveClock');
+    if (!el) return;
+    const tick = () => {
+      const d = new Date();
+      el.textContent = `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
   function initApp() {
     READONLY = !hasStoredAdminSession();
+    startLiveClock();
     initInteract();
     initUI();
     initSyncUI();
