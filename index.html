@@ -154,12 +154,23 @@ button{font-family:inherit}
 /* ---------- read-only public viewer ---------- */
 .brand-title-row{display:flex;align-items:center;gap:7px;min-width:0}
 .ro-badge{display:none;align-items:center;padding:2px 7px;border-radius:99px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:10px;font-weight:800;letter-spacing:.7px;white-space:nowrap;flex:0 0 auto}
+.admin-badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:99px;background:#dcfce7;color:#166534;border:1px solid #86efac;font-size:10px;font-weight:800;letter-spacing:.7px;white-space:nowrap;flex:0 0 auto}
 body.readonly .ro-badge{display:inline-flex}
 body.readonly .admin-only{display:none!important}
+body:not(.readonly) .ro-only{display:none!important}
 .ro-card{display:none}
 body.readonly .ro-card{display:block}
 .ro-text{display:none}
 body.readonly .ro-text{display:inline}
+.btn.admin-login-btn{border-color:#cbd5e1;color:#1e293b;background:#f8fafc}
+.btn.admin-login-btn:hover:not(:disabled){background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}
+.ro-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.login-err{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;font-weight:600}
+.login-err[hidden]{display:none}
+.pass-wrap{position:relative;display:flex;align-items:center}
+.pass-wrap input{flex:1;padding-right:38px}
+.pass-eye{position:absolute;right:6px;border:0;background:transparent;color:#64748b;cursor:pointer;font-size:13px;padding:4px 6px;border-radius:6px}
+.pass-eye:hover{background:#f1f5f9;color:#0f172a}
 .ro-status{margin:9px 0 9px;padding:7px 9px;border-radius:8px;background:#f8fafc;border:1px solid var(--line);font-size:11.5px;line-height:1.45;color:#475569;font-weight:600}
 .ro-status.ok{background:#f0fdf4;border-color:#bbf7d0;color:#166534}
 .ro-status.err{background:#fef2f2;border-color:#fecaca;color:#b91c1c}
@@ -205,17 +216,24 @@ body.readonly .ro-text{display:inline}
 @media (max-width:920px){
   body{overflow:auto}
   #appRoot{height:auto;min-height:100vh}
+  .topbar{padding:8px 12px}
+  .brand h1{font-size:14px}
   .workspace{flex-direction:column}
-  .stage{height:62vh;flex:0 0 auto}
+  .stage{height:58vh;min-height:360px;flex:0 0 auto}
   .sidebar{width:100%;flex:0 0 auto;border-left:0;border-top:1px solid var(--line)}
-  .actions{gap:6px}
+  .actions{gap:6px;width:100%}
+  .btn-group{flex-wrap:wrap}
   .btn-group + .btn-group{padding-left:0;border-left:0}
+  .btn{padding:6px 10px;font-size:12px}
+  .hint-chip{font-size:11px;padding:5px 8px;max-width:calc(100% - 20px)}
+  .status{font-size:10.5px;padding:4px 8px}
+  .zoombox button{min-width:34px;height:32px}
   .field-grid{grid-template-columns:1fr}
 }
 
 </style>
 </head>
-<body>
+<body class="readonly">
 <div id="appRoot">
   <header class="topbar">
     <div class="brand">
@@ -224,6 +242,7 @@ body.readonly .ro-text{display:inline}
         <div class="brand-title-row">
           <h1>XREF_SDD.dwg <span>· Sơ đồ đã thi công</span></h1>
           <span id="roBadge" class="ro-badge" title="Chế độ chỉ xem – không thể đánh dấu hay chỉnh sửa">CHỈ XEM</span>
+          <span id="adminBadge" class="admin-badge admin-only" title="Đang ở chế độ quản trị – có thể chỉnh sửa">ADMIN</span>
         </div>
         <p>Đánh dấu ống &amp; cấu kiện đã thi công (CHIẾU SÁNG, TRUNG THẾ, TTLL) · Thống kê khối lượng</p>
       </div>
@@ -245,6 +264,12 @@ body.readonly .ro-text{display:inline}
       <div class="btn-group">
         <button id="btnPng" class="btn primary" title="Xuất ảnh PNG toàn cảnh kèm bảng khối lượng (A3, 300 dpi)">Xuất ảnh PNG</button>
         <button id="btnPdf" class="btn primary" title="Xuất PDF toàn cảnh kèm bảng khối lượng (A3 ngang)">Xuất PDF</button>
+      </div>
+      <div class="btn-group ro-only">
+        <button id="btnAdminLogin" class="btn admin-login-btn" type="button" title="Đăng nhập tài khoản quản trị để chỉnh sửa">🔒 Đăng nhập Admin</button>
+      </div>
+      <div class="btn-group admin-only">
+        <button id="btnAdminLogout" class="btn ghost danger" type="button" title="Đăng xuất về chế độ chỉ xem">Đăng xuất</button>
       </div>
     </div>
   </header>
@@ -277,9 +302,12 @@ body.readonly .ro-text{display:inline}
 
       <section class="card ro-card" id="roCard">
         <div class="card-kicker">Chế độ chỉ xem</div>
-        <p class="hint" style="margin-top:0">Bản công khai, đồng bộ tự động từ file chính. Không thể đánh dấu, nhập JSON hay đặt lại; vẫn xuất được PNG/PDF.</p>
+        <p class="hint" style="margin-top:0">Mặc định mọi người chỉ xem bản vẽ và xuất PNG/PDF (không thể chỉnh sửa). Quản trị viên có thể đăng nhập Admin để đánh dấu &amp; cập nhật trạng thái.</p>
         <p class="ro-status" id="pubStatus">Đang tải trạng thái…</p>
-        <button id="btnReloadPub" class="btn" title="Tải lại trạng thái mới nhất từ GitHub">↻ Tải lại trạng thái</button>
+        <div class="ro-actions">
+          <button id="btnReloadPub" class="btn" type="button" title="Tải lại trạng thái mới nhất">↻ Tải lại</button>
+          <button id="btnAdminLoginSide" class="btn admin-login-btn" type="button" title="Đăng nhập tài khoản quản trị">🔒 Đăng nhập Admin</button>
+        </div>
       </section>
 
       <section class="card admin-only">
@@ -321,6 +349,71 @@ body.readonly .ro-text{display:inline}
   </div>
 </div>
 
+<!-- ADMIN:SYNC-MODAL -->
+<div id="syncModal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+    <div class="modal-head">
+      <h2 id="syncTitle">Đồng bộ bản công khai lên GitHub Pages</h2>
+      <button id="syncClose" class="icon-btn" type="button" title="Đóng" aria-label="Đóng">✕</button>
+    </div>
+    <p class="modal-desc">Trạng thái “đã thi công” hiện tại sẽ được ghi vào file <code>state.json</code> trong kho GitHub. Trang chỉ xem <code>index.html</code> trên GitHub Pages sẽ tự hiển thị cùng kết quả (thường sau khoảng 1 phút).</p>
+    <div class="field-grid">
+      <label>Chủ kho (GitHub username)<input id="syncOwner" type="text" autocomplete="off" placeholder="vd: whitelung"></label>
+      <label>Tên kho (repository)<input id="syncRepo" type="text" autocomplete="off" placeholder="vd: xref-sdd-thi-cong"></label>
+      <label>Nhánh<input id="syncBranch" type="text" autocomplete="off" value="main"></label>
+      <label>Đường dẫn file<input id="syncPath" type="text" autocomplete="off" value="state.json"></label>
+      <label class="full">Fine-grained personal access token<input id="syncToken" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+    </div>
+    <label class="check-row"><input type="checkbox" id="syncAuto"> Tự động đồng bộ sau 12 giây kể từ thay đổi cuối</label>
+    <div class="sync-note">Token chỉ lưu trong trình duyệt này (<code>localStorage</code>), không nằm trong file HTML. Tạo token tại GitHub → Settings → Developer settings → Fine-grained tokens, chỉ cấp quyền <b>Contents: Read and write</b> cho kho này.</div>
+    <div class="sync-last" id="syncLast"></div>
+    <div class="modal-actions">
+      <button id="syncForget" class="btn danger" type="button">Xóa cấu hình</button>
+      <span style="flex:1"></span>
+      <button id="syncCancel" class="btn" type="button">Đóng</button>
+      <button id="syncNow" class="btn primary" type="button">Đẩy trạng thái ngay</button>
+    </div>
+    <details class="sync-help">
+      <summary>Hướng dẫn thiết lập lần đầu</summary>
+      <ol>
+        <li>Tạo kho GitHub <b>Public</b> (vd. <code>xref-sdd-thi-cong</code>), chưa cần README.</li>
+        <li>Upload 2 file trong thư mục <code>publish-github</code> lên nhánh <code>main</code>: <code>index.html</code> và <code>state.json</code>.</li>
+        <li>Vào <b>Settings → Pages</b>: Source chọn <b>Deploy from a branch</b>, Branch <code>main</code>, thư mục <code>/(root)</code> → Save. Link công khai: <code>https://&lt;username&gt;.github.io/&lt;repo&gt;/</code>.</li>
+        <li>Tạo token fine-grained cho kho đó với quyền <b>Contents: Read and write</b>, dán vào ô token ở trên và bấm <b>Đẩy trạng thái ngay</b>.</li>
+        <li>Mỗi lần đánh dấu xong trong file chính, bấm <b>Đồng bộ công khai</b> (hoặc bật tự động) để cập nhật trang cho mọi người.</li>
+      </ol>
+    </details>
+  </div>
+</div>
+<!-- /ADMIN:SYNC-MODAL -->
+
+<!-- ADMIN:LOGIN-MODAL -->
+<div id="loginModal" class="modal-backdrop" hidden>
+  <form id="loginForm" class="modal" style="width:min(420px,100%)" role="dialog" aria-modal="true" aria-labelledby="loginTitle" autocomplete="off">
+    <div class="modal-head">
+      <h2 id="loginTitle">Đăng nhập Admin</h2>
+      <button id="loginClose" class="icon-btn" type="button" title="Đóng" aria-label="Đóng">✕</button>
+    </div>
+    <p class="modal-desc">Nhập mật khẩu quản trị để mở khóa chế độ chỉnh sửa (đánh dấu đối tượng đã thi công, nhập/xuất JSON, đồng bộ công khai).</p>
+    <div class="field-grid" style="grid-template-columns:1fr">
+      <label class="full">Mật khẩu Admin
+        <div class="pass-wrap">
+          <input id="loginPass" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu quản trị…" required>
+          <button id="loginEye" class="pass-eye" type="button" title="Hiện / ẩn mật khẩu" aria-label="Hiện hoặc ẩn mật khẩu">👁</button>
+        </div>
+      </label>
+    </div>
+    <label class="check-row"><input type="checkbox" id="loginRemember"> Ghi nhớ phiên đăng nhập trên trình duyệt này</label>
+    <div id="loginErr" class="login-err" hidden></div>
+    <div class="sync-note">Khi đưa lên GitHub Pages, thay đổi chỉ được lưu công khai khi Admin bấm <b>Đồng bộ công khai</b> kèm GitHub Token (quyền <code>Contents: Read and write</code>). Token chỉ lưu trong trình duyệt của Admin.</div>
+    <div class="modal-actions">
+      <span style="flex:1"></span>
+      <button id="loginCancel" class="btn" type="button">Hủy</button>
+      <button id="loginSubmit" class="btn primary" type="submit">Đăng nhập</button>
+    </div>
+  </form>
+</div>
+<!-- /ADMIN:LOGIN-MODAL -->
 
 <script>
 /** @license
@@ -729,7 +822,12 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
 <script>
 (function () {
   'use strict';
-  const READONLY = true;
+  let READONLY = true; // Mặc định mở ở chế độ CHỈ XEM (View-Only)
+  // SHA-256 của mật khẩu Admin mặc định: "admin123"
+  // Để đổi mật khẩu, thay chuỗi hash dưới đây bằng SHA-256 mới (chữ thường, hex).
+  const ADMIN_PASS_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
+  const ADMIN_AUTH_KEY = 'XREF_SDD_admin_session_v1';
+  const IS_FILE_PROTO = location.protocol === 'file:';
   /* ============================================================
    *  0. Helpers & constants
    * ============================================================ */
@@ -2128,14 +2226,27 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   let publishedRaw = null, pubFetching = false, pubPollTimer = null;
 
   function defaultPubSettings() {
-    return { owner: '', repo: '', branch: 'main', path: 'state.json', token: '', auto: false, lastSyncAt: '', lastSha: '', lastHash: '' };
+    let owner = '', repo = '';
+    try {
+      const m = /^([^.]+)\.github\.io$/i.exec(location.hostname || '');
+      if (m) {
+        owner = m[1];
+        const seg = (location.pathname || '').split('/').filter(Boolean)[0] || '';
+        repo = seg || (owner + '.github.io');
+      }
+    } catch (e) { /* ignore */ }
+    return { owner, repo, branch: 'main', path: 'state.json', token: '', auto: false, lastSyncAt: '', lastSha: '', lastHash: '' };
   }
   function loadPubSettings() {
+    const def = defaultPubSettings();
     try {
       const raw = localStorage.getItem(PUB_SETTINGS_KEY);
       const o = raw ? JSON.parse(raw) : null;
-      return Object.assign(defaultPubSettings(), o || {});
-    } catch (e) { return defaultPubSettings(); }
+      const merged = Object.assign(def, o || {});
+      if (!merged.owner && def.owner) merged.owner = def.owner;
+      if (!merged.repo && def.repo) merged.repo = def.repo;
+      return merged;
+    } catch (e) { return def; }
   }
   function savePubSettings(s) {
     try { localStorage.setItem(PUB_SETTINGS_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
@@ -2335,7 +2446,6 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   }
 
   function initSyncUI() {
-    if (READONLY) return;
     const btn = $('#btnSync'); if (!btn) return;
     btn.addEventListener('click', openSyncModal);
     $('#syncClose').addEventListener('click', closeSyncModal);
@@ -2355,7 +2465,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     $('#syncForget').addEventListener('click', () => {
       if (!window.confirm('Xóa cấu hình GitHub (kể cả token) khỏi trình duyệt này?')) return;
       try { localStorage.removeItem(PUB_SETTINGS_KEY); } catch (e) { /* ignore */ }
-      $('#syncOwner').value = ''; $('#syncRepo').value = ''; $('#syncBranch').value = 'main';
+      const def = defaultPubSettings();
+      $('#syncOwner').value = def.owner; $('#syncRepo').value = def.repo; $('#syncBranch').value = 'main';
       $('#syncPath').value = 'state.json'; $('#syncToken').value = ''; $('#syncAuto').checked = false;
       updateSyncModalStatus(); updateSyncIndicator();
       toast('Đã xóa cấu hình đồng bộ.', '', 1800);
@@ -2372,7 +2483,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       });
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#syncModal').hidden) closeSyncModal(); });
-    updateSyncIndicator();
+    if (!READONLY) updateSyncIndicator();
   }
 
   /* ---------------- read-only viewer: load + poll state.json ---------------- */
@@ -2381,8 +2492,24 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     el.textContent = txt;
     el.className = 'ro-status' + (cls ? ' ' + cls : '');
   }
+  function stopPubPolling() {
+    if (pubPollTimer) { clearInterval(pubPollTimer); pubPollTimer = null; }
+  }
+  function startPubPolling() {
+    stopPubPolling();
+    if (IS_FILE_PROTO || !READONLY) return;
+    pubPollTimer = setInterval(() => {
+      if (!document.hidden && READONLY) reloadPublished({ silent: true });
+    }, PUB_POLL_MS);
+  }
   async function reloadPublished(opts) {
     opts = opts || {};
+    if (IS_FILE_PROTO) {
+      const n = countDone();
+      setPubStatus(`Đang mở trực tiếp từ máy (file://) · ${fmtInt(n)} / ${fmtInt(N)} đối tượng đã lưu cục bộ. Khi đưa lên Internet, trang sẽ tự đồng bộ state.json.`, '');
+      if (opts.toast === 'manual') toast('File cục bộ (file://): không tải state.json qua mạng.', '', 2400);
+      return false;
+    }
     if (!READONLY || pubFetching) return false;
     pubFetching = true;
     if (!opts.silent) setPubStatus('Đang tải trạng thái mới nhất…', 'loading');
@@ -2407,7 +2534,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       return true;
     } catch (err) {
       const msg = (err && err.message) ? err.message : String(err);
-      setPubStatus('Không tải được trạng thái công khai (state.json): ' + msg.replace(/\.$/, '') + '. Hãy tải lại trang hoặc bấm “Tải lại trạng thái”.', 'err');
+      setPubStatus('Chưa tải được state.json (' + msg.replace(/\.$/, '') + '). Hãy thử bấm “Tải lại” hoặc kiểm tra file state.json trên máy chủ.', 'err');
       if (opts.toast === 'manual') toast('Không tải được trạng thái công khai: ' + msg, 'err', 4200);
       return false;
     } finally {
@@ -2416,34 +2543,242 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
   }
   function initReadonly() {
-    if (!READONLY) return;
-    const b = $('#busy'), bt = $('#busyText');
-    if (b) { if (bt) bt.textContent = 'Đang tải trạng thái đã thi công…'; b.hidden = false; }
     const btn = $('#btnReloadPub');
     if (btn) btn.addEventListener('click', () => { publishedRaw = null; reloadPublished({ toast: 'manual' }); });
-    reloadPublished({}).then(() => {
-      if (pubPollTimer) clearInterval(pubPollTimer);
-      pubPollTimer = setInterval(() => { if (!document.hidden) reloadPublished({ silent: true }); }, PUB_POLL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && READONLY && !IS_FILE_PROTO) reloadPublished({ silent: true });
     });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) reloadPublished({ silent: true }); });
+  }
+
+  /* ============================================================
+   *  6c. Admin Authentication (View-Only by default)
+   * ============================================================ */
+  function sha256Hex(str) {
+    // Pure-JS SHA-256 (works on file://, http://, https://)
+    const K = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const bytes = Array.from(new TextEncoder().encode(String(str)));
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while ((bytes.length % 64) !== 56) bytes.push(0);
+    const hi = Math.floor(bitLen / 0x100000000), lo = bitLen >>> 0;
+    for (let s = 24; s >= 0; s -= 8) bytes.push((hi >>> s) & 0xff);
+    for (let s = 24; s >= 0; s -= 8) bytes.push((lo >>> s) & 0xff);
+    const rotr = (n, x) => (x >>> n) | (x << (32 - n));
+    const w = new Array(64);
+    for (let i = 0; i < bytes.length; i += 64) {
+      for (let t = 0; t < 16; t++) {
+        w[t] = (bytes[i + t*4] << 24) | (bytes[i + t*4 + 1] << 16) | (bytes[i + t*4 + 2] << 8) | bytes[i + t*4 + 3];
+      }
+      for (let t = 16; t < 64; t++) {
+        const s0 = rotr(7, w[t-15]) ^ rotr(18, w[t-15]) ^ (w[t-15] >>> 3);
+        const s1 = rotr(17, w[t-2]) ^ rotr(19, w[t-2]) ^ (w[t-2] >>> 10);
+        w[t] = (w[t-16] + s0 + w[t-7] + s1) | 0;
+      }
+      let [a,b,c,d,e,f,g,h] = H;
+      for (let t = 0; t < 64; t++) {
+        const S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+        const ch = (e & f) ^ ((~e) & g);
+        const t1 = (h + S1 + ch + K[t] + w[t]) | 0;
+        const S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0]=(H[0]+a)|0; H[1]=(H[1]+b)|0; H[2]=(H[2]+c)|0; H[3]=(H[3]+d)|0;
+      H[4]=(H[4]+e)|0; H[5]=(H[5]+f)|0; H[6]=(H[6]+g)|0; H[7]=(H[7]+h)|0;
+    }
+    return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
+  function applyAuthMode() {
+    document.body.classList.toggle('readonly', READONLY);
+    const chip = $('#modeChip');
+    if (READONLY) {
+      mode = 'click';
+      cv.style.cursor = '';
+      cv.classList.remove('cursor-crosshair', 'cursor-pointer');
+      if (chip) chip.innerHTML = '<b>Chế độ chỉ xem</b> · Kéo để di chuyển · Cuộn để thu phóng · Trỏ để xem thông tin';
+    } else {
+      setMode(mode || 'click');
+      updateSyncIndicator();
+    }
+    updateUI();
+    requestDraw();
+  }
+
+  function enterAdminMode(opts) {
+    opts = opts || {};
+    READONLY = false;
+    stopPubPolling();
+    if (opts.remember) {
+      try { localStorage.setItem(ADMIN_AUTH_KEY, ADMIN_PASS_HASH); } catch (e) { /* ignore */ }
+    } else if (opts.persistSession !== false) {
+      try { sessionStorage.setItem(ADMIN_AUTH_KEY, ADMIN_PASS_HASH); } catch (e) { /* ignore */ }
+    }
+    applyAuthMode();
+    if (!opts.silent) {
+      toast('Đã đăng nhập Admin — bạn có thể chỉnh sửa đối tượng đã thi công.', 'ok', 2800);
+    }
+  }
+
+  function exitAdminMode(opts) {
+    opts = opts || {};
+    if (!opts.force) {
+      const s = loadPubSettings();
+      if (pubConfigured(s) && s.lastHash && s.lastHash !== stateHash()) {
+        if (!window.confirm('Bạn có thay đổi chưa đồng bộ lên GitHub.\nVẫn muốn đăng xuất về chế độ chỉ xem?')) return;
+      }
+    }
+    if (autoSyncTimer) { clearTimeout(autoSyncTimer); autoSyncTimer = null; }
+    try { localStorage.removeItem(ADMIN_AUTH_KEY); } catch (e) { /* ignore */ }
+    try { sessionStorage.removeItem(ADMIN_AUTH_KEY); } catch (e) { /* ignore */ }
+    READONLY = true;
+    applyAuthMode();
+    if (!IS_FILE_PROTO) {
+      publishedRaw = null;
+      reloadPublished({ silent: true });
+      startPubPolling();
+    }
+    if (!opts.silent) toast('Đã đăng xuất — quay về chế độ chỉ xem.', '', 2200);
+  }
+
+  function hasStoredAdminSession() {
+    try {
+      if (sessionStorage.getItem(ADMIN_AUTH_KEY) === ADMIN_PASS_HASH) return true;
+      if (localStorage.getItem(ADMIN_AUTH_KEY) === ADMIN_PASS_HASH) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function openLoginModal() {
+    const m = $('#loginModal'); if (!m) return;
+    const err = $('#loginErr'); if (err) { err.hidden = true; err.textContent = ''; }
+    const pass = $('#loginPass'); if (pass) pass.value = '';
+    const eye = $('#loginEye'); if (pass && eye) pass.type = 'password';
+    m.hidden = false;
+    setTimeout(() => { if (pass) pass.focus(); }, 30);
+  }
+  function closeLoginModal() {
+    const m = $('#loginModal'); if (m) m.hidden = true;
+  }
+
+  function loginAdmin(password, remember) {
+    const hash = sha256Hex(String(password || ''));
+    if (hash === ADMIN_PASS_HASH) {
+      closeLoginModal();
+      enterAdminMode({ remember: !!remember });
+      return true;
+    }
+    return false;
+  }
+
+  function initAuthUI() {
+    const btnIn = $('#btnAdminLogin'); if (btnIn) btnIn.addEventListener('click', openLoginModal);
+    const btnInSide = $('#btnAdminLoginSide'); if (btnInSide) btnInSide.addEventListener('click', openLoginModal);
+    const btnOut = $('#btnAdminLogout'); if (btnOut) btnOut.addEventListener('click', () => exitAdminMode());
+    const close = $('#loginClose'); if (close) close.addEventListener('click', closeLoginModal);
+    const cancel = $('#loginCancel'); if (cancel) cancel.addEventListener('click', closeLoginModal);
+    const modal = $('#loginModal');
+    if (modal) modal.addEventListener('click', e => { if (e.target === modal) closeLoginModal(); });
+    const eye = $('#loginEye'), pass = $('#loginPass');
+    if (eye && pass) {
+      eye.addEventListener('click', () => {
+        pass.type = pass.type === 'password' ? 'text' : 'password';
+        pass.focus();
+      });
+    }
+    const form = $('#loginForm');
+    if (form) {
+      form.addEventListener('submit', e => {
+        e.preventDefault();
+        const val = ($('#loginPass').value || '');
+        const remember = !!$('#loginRemember').checked;
+        if (!loginAdmin(val, remember)) {
+          const err = $('#loginErr');
+          if (err) { err.textContent = 'Mật khẩu không đúng. Vui lòng thử lại.'; err.hidden = false; }
+          if (pass) { pass.focus(); pass.select(); }
+        }
+      });
+    }
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && modal && !modal.hidden) closeLoginModal();
+    });
   }
 
   /* ============================================================
    *  7. Boot
    * ============================================================ */
   function initApp() {
-    if (READONLY) document.body.classList.add('readonly');
-    const restored = loadLocal();
+    READONLY = !hasStoredAdminSession();
     initInteract();
     initUI();
-    if (!READONLY && typeof initSyncUI === 'function') initSyncUI();
-    updateUI();
-    if (restored) toast(`Đã khôi phục trạng thái đã lưu: ${fmtInt(countDone())} / ${fmtInt(N)} đối tượng đã thi công.`, 'ok', 3200);
-    if (READONLY && typeof initReadonly === 'function') initReadonly();
+    initSyncUI();
+    initReadonly();
+    initAuthUI();
+    applyAuthMode();
+
+    const loadFallbackLocal = () => {
+      const prev = READONLY;
+      READONLY = false;
+      const restored = loadLocal();
+      READONLY = prev;
+      if (restored) {
+        updateUI();
+        requestDraw();
+      }
+      return restored;
+    };
+
+    if (IS_FILE_PROTO) {
+      const restored = loadFallbackLocal();
+      setPubStatus(`Đang mở trực tiếp từ máy (file://) · ${fmtInt(countDone())} / ${fmtInt(N)} đối tượng đã lưu cục bộ. Đưa file này lên GitHub Pages cùng state.json để chia sẻ qua Internet.`, '');
+      if (restored) toast(`Đã khôi phục dữ liệu lưu cục bộ: ${fmtInt(countDone())} / ${fmtInt(N)} đối tượng đã thi công.`, 'ok', 2800);
+    } else {
+      const b = $('#busy'), bt = $('#busyText');
+      if (READONLY && b) { if (bt) bt.textContent = 'Đang tải trạng thái đã thi công…'; b.hidden = false; }
+      fetch(`state.json?t=${Date.now()}`, { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(txt => {
+          const o = JSON.parse(txt);
+          const ns = parseImportObject(o);
+          state.set(ns);
+          publishedRaw = txt;
+          updateUI();
+          requestDraw();
+          const when = o && o.publishedAt ? new Date(o.publishedAt) : (o && o.exportedAt ? new Date(o.exportedAt) : null);
+          const whenTxt = when && !isNaN(when.getTime()) ? nowDisplay(when) : '';
+          setPubStatus(`Đã đồng bộ${whenTxt ? ' lúc ' + whenTxt : ''} · ${fmtInt(countDone())} / ${fmtInt(N)} đối tượng đã thi công. Tự động cập nhật mỗi ${Math.round(PUB_POLL_MS / 1000)} giây.`, 'ok');
+        })
+        .catch(err => {
+          const restored = loadFallbackLocal();
+          const msg = (err && err.message) ? err.message : String(err);
+          setPubStatus('Chưa tải được state.json (' + msg.replace(/\.$/, '') + ').' + (restored ? ' Đang dùng dữ liệu lưu cục bộ.' : ''), 'err');
+        })
+        .finally(() => {
+          if (b) b.hidden = true;
+          if (READONLY) startPubPolling();
+          else updateSyncIndicator();
+        });
+    }
+
     window.XREF = {
       state, OBJS, BLOCKS, PIPES, computeStats, buildExportObject, parseImportObject, setMany, setOne, afterChange,
       undo, redo, fitView, zoomAt, view, getT, hitTest, buildExportCanvas, setMode, visible, runExport, RAW, LAYERS, TYPE_INDEX, LAYER_INDEX,
-      READONLY, reloadPublished, syncGitHub, openSyncModal, loadPubSettings,
+      get READONLY() { return READONLY; },
+      isAdmin: () => !READONLY,
+      loginAdmin, logoutAdmin: exitAdminMode, openLoginModal,
+      reloadPublished, syncGitHub, openSyncModal, loadPubSettings, sha256Hex,
     };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp);
