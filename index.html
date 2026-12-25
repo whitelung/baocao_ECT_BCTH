@@ -145,7 +145,9 @@ button{font-family:inherit}
 .st-row:first-of-type{border-top:0}
 .st-row-top{display:flex;align-items:center;gap:6px}
 .st-name{flex:1 1 auto;min-width:0;line-height:1.25}
-.st-name span{display:block;font-size:12.5px;font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-name span{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-name .st-sw{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.st-name .st-sw.line{width:12px;height:3.5px;border-radius:2px}
 .st-name small{display:block;font-size:10.5px;color:#8794a7;font-weight:600;white-space:nowrap}
 .st-val{font-size:12px;color:#64748b;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right;line-height:1.3}
 .st-val b{color:var(--green-d);font-size:13px;font-weight:800}
@@ -168,6 +170,13 @@ button{font-family:inherit}
 .sw.todo{width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,#f59e0b 0 33%,#e11d48 33% 66%,#7c3aed 66% 100%)}
 .sw.hover{width:10px;height:10px;border-radius:50%;border:2px solid #2563eb}
 .sw.sq{width:9px;height:9px;border-radius:2px;background:#7c3aed}
+.sw.cloud-done{width:14px;height:10px;border-radius:99px;border:1.8px dashed #16a34a;background:rgba(22,163,74,.09)}
+.sw.cloud-today{width:14px;height:10px;border-radius:99px;border:1.8px dashed #06b6d4;background:rgba(6,182,212,.11)}
+.legend-sub{grid-column:1 / -1;font-size:10.5px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-top:4px;padding-top:6px;border-top:1px dashed #e2e8f0}
+.sw.dot{width:9px;height:9px;border-radius:50%}
+.sw.dia{width:8px;height:8px;transform:rotate(45deg);border-radius:1px}
+.revcloud-toggle{display:flex;align-items:center;gap:8px;padding:6px 2px 2px;margin-top:4px;border-top:1px dashed #e2e8f0;font-size:12.5px;font-weight:700;color:#1e293b;cursor:pointer}
+.revcloud-toggle input{accent-color:var(--blue);width:15px;height:15px;margin:0;cursor:pointer}
 
 /* ---------- read-only public viewer ---------- */
 .brand-title-row{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap}
@@ -374,6 +383,10 @@ body.readonly .ro-text{display:inline}
       <section class="card layers-card">
         <div class="card-kicker">Lớp hiển thị</div>
         <div id="layerToggles"></div>
+        <label class="revcloud-toggle" title="Bật/tắt đường khoanh mây (revcloud) quanh các vị trí đã thi công">
+          <input type="checkbox" id="chkRevcloud" checked>
+          <span>Khoanh revcloud vị trí đã thi công</span>
+        </label>
         <p class="note">Ô chọn chỉ ẩn/hiện trên màn hình; bản xuất PNG/PDF luôn thể hiện đầy đủ các lớp. <span class="admin-only">Trạng thái đã thi công được lưu tự động trong trình duyệt.</span><span class="ro-text">Trạng thái được đồng bộ từ bản chính.</span></p>
       </section>
 
@@ -382,9 +395,18 @@ body.readonly .ro-text{display:inline}
         <div class="legend">
           <div><span class="sw today"></span> Thi công trong ngày</div>
           <div><span class="sw done"></span> Đã TC (lũy kế trước)</div>
-          <div><span class="sw todo"></span> Chưa TC (màu theo lớp)</div>
+          <div><span class="sw cloud-today"></span> Revcloud trong ngày</div>
+          <div><span class="sw cloud-done"></span> Revcloud lũy kế</div>
           <div><span class="sw hover"></span> Đang trỏ tới</div>
           <div><span class="sw sq"></span> Hố ga (hogattll)</div>
+          <div class="legend-sub">Màu phân biệt chưa thi công</div>
+          <div><span class="sw dot" style="background:#f59e0b"></span> Đèn đơn 10 m</div>
+          <div><span class="sw dot" style="background:#ea580c"></span> Đèn đôi 10 m</div>
+          <div><span class="sw dot" style="background:#ca8a04"></span> Đèn đơn 8 m</div>
+          <div><span class="sw dia" style="background:#e11d48"></span> Trụ 18 m</div>
+          <div><span class="sw dia" style="background:#4f46e5"></span> Trụ 20 m</div>
+          <div><span class="sw dia" style="background:#9f1239"></span> Trụ đôi 18 m</div>
+          <div><span class="sw dia" style="background:#0f766e"></span> Trụ đôi 20 m</div>
         </div>
         <p class="note">Chiều dài ống TTLL = tổng chiều dài hình học (thô) của các polyline được đánh dấu, tính cả đoạn cong (bulge). Không quy đổi tim tuyến, không gồm đơn giá.</p>
       </section>
@@ -910,6 +932,19 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
    * ============================================================ */
   const RAW = window.XREF_DATA;
   const COLORS = { CHIEUSANG: '#f59e0b', TRUNGTHE: '#e11d48', TTLL: '#7c3aed' };
+  // Màu phân biệt từng loại cấu kiện CHƯA thi công
+  const TYPE_COLORS = {
+    'CHIEUSANG/den12m': '#f59e0b',      // Đèn đơn 10 m - Vàng cam
+    'CHIEUSANG/dendoi_10m': '#ea580c',  // Đèn đôi 10 m - Cam đậm
+    'CHIEUSANG/don8': '#ca8a04',        // Đèn đơn 8 m - Vàng sẫm
+    'TRUNGTHE/tru_18m': '#e11d48',      // Trụ 18 m - Đỏ hồng
+    'TRUNGTHE/tru_20m': '#4f46e5',      // Trụ 20 m - Xanh chàm
+    'TRUNGTHE/tru_doi_18m': '#9f1239',  // Trụ đôi 18 m - Đỏ đô
+    'TRUNGTHE/tru_doi_20m': '#0f766e',  // Trụ đôi 20 m - Xanh cổ vịt
+    'TTLL/hogattll': '#7c3aed',         // Hố ga TTLL - Tím
+    'TTLL/pipe': '#8b5cf6',             // Tuyến ống TTLL - Tím sáng
+  };
+  const blockTodoColor = b => TYPE_COLORS[b.layer + '/' + b.type] || COLORS[b.layer] || '#64748b';
   const DONE = '#16a34a', DONE_DARK = '#15803d', DONE_HALO = 'rgba(34,197,94,.34)', DONE_GLOW = 'rgba(22,163,74,.85)';
   const TODAY = '#06b6d4', TODAY_DARK = '#0891b2', TODAY_HALO = 'rgba(6,182,212,.42)', TODAY_GLOW = 'rgba(6,182,212,.92)';
   const BASE_COLOR = '#c2ccd9', BASE_TEXT = '#8a99ad';
@@ -1414,7 +1449,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       ctx.moveTo(x, y - 3.3); ctx.lineTo(x + 3.1, y + 2.3); ctx.lineTo(x - 3.1, y + 2.3); ctx.closePath();
     }
   }
-  function drawMarker(ctx, layer, x, y, stVal, ms, hover) {
+  function drawMarker(ctx, layer, x, y, stVal, ms, hover, todoColor) {
     const k = ms;
     const isDone = stVal === 1, isToday = stVal === 2;
     ctx.save();
@@ -1427,7 +1462,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
     ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y);
     markerPath(ctx, layer, x, y);
-    ctx.fillStyle = isToday ? TODAY : (isDone ? DONE : COLORS[layer]);
+    ctx.fillStyle = isToday ? TODAY : (isDone ? DONE : (todoColor || COLORS[layer]));
     ctx.fill();
     ctx.lineWidth = 1.05 * Math.sqrt(k); ctx.strokeStyle = '#ffffff'; ctx.stroke();
     ctx.restore();
@@ -1471,7 +1506,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         if (x2 < -pad || x1 > W + pad || y2 < -pad || y1 > H + pad) continue;
         if (Math.max(b.w, b.h) * s >= realThreshold) {
           if (b.idx === hover) { hovered = b; continue; }
-          const col = isToday ? TODAY_DARK : (isDone ? DONE_DARK : COLORS[b.layer]);
+          const col = isToday ? TODAY_DARK : (isDone ? DONE_DARK : blockTodoColor(b));
           if (!groups.has(col)) groups.set(col, []);
           groups.get(col).push(b);
         } else {
@@ -1481,7 +1516,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       // markers (collapsed symbols) first
       for (const b of markList) {
         const x = ox + b.cx * s, y = oy - b.cy * s;
-        drawMarker(ctx, b.layer, x, y, stWanted, o.markerScale, b.idx === hover);
+        drawMarker(ctx, b.layer, x, y, stWanted, o.markerScale, b.idx === hover, blockTodoColor(b));
       }
       // real geometry grouped by colour
       for (const [col, list] of groups) {
@@ -1511,18 +1546,201 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
   }
 
+  /* ---- AutoCAD-style revision cloud (revcloud) around constructed clusters ---- */
+  function convexHull(pts) {
+    if (pts.length <= 2) return pts.slice();
+    const s = pts.slice().sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [];
+    for (const p of s) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    const up = [];
+    for (let i = s.length - 1; i >= 0; i--) { const p = s[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    lo.pop(); up.pop();
+    return lo.concat(up);
+  }
+  function expandHull(hull, pad) {
+    if (hull.length === 1) {
+      const [cx, cy] = hull[0], out = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        out.push([cx + Math.cos(a) * pad, cy + Math.sin(a) * pad]);
+      }
+      return out;
+    }
+    if (hull.length === 2) {
+      const [p1, p2] = hull;
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len * pad, ny = dx / len * pad;
+      const ux = dx / len * pad, uy = dy / len * pad;
+      return [
+        [p1[0] - ux + nx, p1[1] - uy + ny],
+        [p2[0] + ux + nx, p2[1] + uy + ny],
+        [p2[0] + ux - nx, p2[1] + uy - ny],
+        [p1[0] - ux - nx, p1[1] - uy - ny],
+      ];
+    }
+    // Offset convex hull polygon outward along edge normals (screen coords y-down)
+    // Ensure CCW in math coords / CW in screen coords for consistent outward normal
+    let area = 0;
+    for (let i = 0; i < hull.length; i++) {
+      const a = hull[i], b = hull[(i + 1) % hull.length];
+      area += (a[0] * b[1] - b[0] * a[1]);
+    }
+    const pts = area < 0 ? hull.slice().reverse() : hull;
+    const out = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n];
+      const e1x = p1[0] - p0[0], e1y = p1[1] - p0[1], l1 = Math.hypot(e1x, e1y) || 1;
+      const e2x = p2[0] - p1[0], e2y = p2[1] - p1[1], l2 = Math.hypot(e2x, e2y) || 1;
+      // Right-hand outward normal for positive signed area
+      const n1x = e1y / l1, n1y = -e1x / l1;
+      const n2x = e2y / l2, n2y = -e2x / l2;
+      let bx = n1x + n2x, by = n1y + n2y;
+      const bl = Math.hypot(bx, by);
+      if (bl < 1e-4) { out.push([p1[0] + n1x * pad, p1[1] + n1y * pad]); }
+      else {
+        bx /= bl; by /= bl;
+        const dot = Math.max(0.45, bx * n1x + by * n1y);
+        const d = pad / dot;
+        out.push([p1[0] + bx * d, p1[1] + by * d]);
+      }
+    }
+    return out;
+  }
+  function traceRevcloudPoly(ctx, poly, arcLen) {
+    if (poly.length < 3) return;
+    // Signed area > 0 means outward normal is (dy, -dx)
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      area += (a[0] * b[1] - b[0] * a[1]);
+    }
+    const pts = area < 0 ? poly.slice().reverse() : poly;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) continue;
+      const steps = Math.max(1, Math.round(dist / arcLen));
+      const sx = dx / steps, sy = dy / steps;
+      const segLen = dist / steps;
+      // Bulge outward (~0.36 of chord length) via quadratic curve for smooth AutoCAD revcloud arcs
+      const nx = sy / segLen, ny = -sx / segLen;
+      const bulge = segLen * 0.42;
+      for (let k = 0; k < steps; k++) {
+        const x1 = a[0] + sx * k, y1 = a[1] + sy * k;
+        const x2 = a[0] + sx * (k + 1), y2 = a[1] + sy * (k + 1);
+        const mx = (x1 + x2) / 2 + nx * bulge;
+        const my = (y1 + y2) / 2 + ny * bulge;
+        ctx.quadraticCurveTo(mx, my, x2, y2);
+      }
+    }
+    ctx.closePath();
+  }
+  function clusterWorldPts(pts, radius) {
+    const n = pts.length;
+    if (!n) return [];
+    const r2 = radius * radius;
+    const vis = new Uint8Array(n);
+    const clusters = [];
+    for (let i = 0; i < n; i++) {
+      if (vis[i]) continue;
+      const queue = [i];
+      vis[i] = 1;
+      const comp = [];
+      while (queue.length) {
+        const u = queue.pop();
+        const pu = pts[u];
+        comp.push(pu);
+        for (let v = 0; v < n; v++) {
+          if (vis[v]) continue;
+          const pv = pts[v];
+          const dx = pu[0] - pv[0], dy = pu[1] - pv[1];
+          if (dx * dx + dy * dy <= r2) {
+            vis[v] = 1;
+            queue.push(v);
+          }
+        }
+      }
+      clusters.push(comp);
+    }
+    return clusters;
+  }
+  function drawRevclouds(ctx, T, o) {
+    if (!o.revcloud) return;
+    const s = T.scale, ox = T.ox, oy = T.oy, W = o.width, H = o.height;
+    const padPx = o.export ? 24 : Math.max(13, Math.min(24, 9 + s * 4));
+    const arcLen = o.export ? 22 : Math.max(11, Math.min(18, 13));
+    const lw = o.export ? 3.2 : 1.7;
+    const clusterRadius = 55; // metres in world space
+    const drawForState = (stVal, stroke, fill) => {
+      const wpts = [];
+      for (const b of BLOCKS) {
+        if (!o.visible[b.layer] || state[b.idx] !== stVal) continue;
+        wpts.push([b.cx, b.cy]);
+      }
+      if (o.visible.TTLL) {
+        for (const p of PIPES) {
+          if (state[p.idx] !== stVal) continue;
+          // Sample endpoints and spaced vertices along the pipe
+          wpts.push([p.pts[0][0], p.pts[0][1]]);
+          const step = Math.max(1, Math.floor(p.samples.length / 8));
+          for (let k = step; k < p.samples.length; k += step) {
+            wpts.push([p.samples[k][0], p.samples[k][1]]);
+          }
+          const last = p.samples[p.samples.length - 1];
+          wpts.push([last[0], last[1]]);
+        }
+      }
+      if (!wpts.length) return;
+      const clusters = clusterWorldPts(wpts, clusterRadius);
+      ctx.save();
+      ctx.strokeStyle = stroke;
+      ctx.fillStyle = fill;
+      ctx.lineWidth = lw;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const comp of clusters) {
+        // Project to screen coords & quick cull
+        let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+        const spts = [];
+        for (const p of comp) {
+          const x = ox + p[0] * s, y = oy - p[1] * s;
+          spts.push([x, y]);
+          if (x < minx) minx = x; if (x > maxx) maxx = x;
+          if (y < miny) miny = y; if (y > maxy) maxy = y;
+        }
+        const m = padPx + arcLen + 10;
+        if (maxx + m < 0 || minx - m > W || maxy + m < 0 || miny - m > H) continue;
+        const hull = convexHull(spts);
+        const expanded = expandHull(hull, padPx);
+        traceRevcloudPoly(ctx, expanded, arcLen);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    drawForState(1, 'rgba(22,163,74,.82)', 'rgba(34,197,94,.06)');
+    drawForState(2, 'rgba(8,145,178,.94)', 'rgba(6,182,212,.09)');
+  }
+
   /**
    * T: {scale, ox, oy}  px = ox + wx*scale ; py = oy - wy*scale
    * o: {width, height, export, visible, hover, markerScale, glow, ...widths}
    */
   function drawScene(ctx, T, o) {
     o = Object.assign({
-      export: false, visible: ALL_VISIBLE, hover: -1, markerScale: 1, glow: 7,
+      export: false, visible: ALL_VISIBLE, hover: -1, markerScale: 1, glow: 7, revcloud: true,
       baseLineW: 0.9, blockTodoW: 1.5, blockDoneW: 2.1, pipeTodoW: 1.6, pipeDoneW: 2.7, pipeHaloW: 4.5,
       pipeTodoColor: '#8b5cf6', pipeDoneColor: DONE, pipeHalo: DONE_HALO,
       pipeTodayColor: TODAY, pipeTodayHalo: TODAY_HALO,
     }, o);
     drawBase(ctx, T, o);
+    drawRevclouds(ctx, T, o);
     drawPipes(ctx, T, o, o.hover);
     drawBlocks(ctx, T, o, o.hover);
   }
@@ -1535,6 +1753,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   let cssW = 800, cssH = 600, dpr = 1;
   let hoverIdx = -1, rafPending = false, fitDone = false;
   const visible = Object.assign({}, ALL_VISIBLE);
+  let showRevcloud = true;
   let mode = 'click';
   let region = null, drag = null, spaceDown = false;
 
@@ -1554,7 +1773,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     ctx.clearRect(0, 0, cssW, cssH);
     ctx.fillStyle = '#fbfcfe'; ctx.fillRect(0, 0, cssW, cssH);
     const T = getT();
-    drawScene(ctx, T, { width: cssW, height: cssH, visible, hover: hoverIdx, markerScale: 1 });
+    drawScene(ctx, T, { width: cssW, height: cssH, visible, hover: hoverIdx, markerScale: 1, revcloud: showRevcloud });
     if (region) {
       const x = Math.min(region.x1, region.x2), y = Math.min(region.y1, region.y2);
       const w = Math.abs(region.x2 - region.x1), h = Math.abs(region.y2 - region.y1);
@@ -1936,7 +2155,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
           : `<b>${fmtInt(ts.done)}</b> / ${fmtInt(ts.total)}${tp(ts.today)}`;
         html += `<div class="st-row${td.isPipe ? ' is-pipe' : ''}">
           <div class="st-row-top">
-            <div class="st-name"><span>${escHtml(td.label)}</span><small>${escHtml(td.code)} · ${td.unit}${td.isPipe ? ' · chiều dài hình học' : ''}</small></div>
+            <div class="st-name"><span><i class="st-sw${td.isPipe ? ' line' : ''}" style="background:${TYPE_COLORS[lay.key + '/' + td.key] || lay.color}"></i>${escHtml(td.label)}</span><small>${escHtml(td.code)} · ${td.unit}${td.isPipe ? ' · chiều dài hình học' : ''}</small></div>
             <div class="st-val">${valHtml}</div>
             ${READONLY ? '' : `<div class="st-row-btns">
               <button class="mini-btn" data-act="all" data-scope="type" data-key="${lay.key}/${td.key}" title="Đánh dấu tất cả: ${escHtml(td.label)}">✓</button>
@@ -1983,6 +2202,15 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       }
       requestDraw();
     });
+
+    // revcloud toggle
+    const chkRev = $('#chkRevcloud');
+    if (chkRev) {
+      chkRev.addEventListener('change', () => {
+        showRevcloud = chkRev.checked;
+        requestDraw();
+      });
+    }
 
     // stats buttons (delegation)
     $('#stats').addEventListener('click', e => {
@@ -2155,6 +2383,9 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       } else if (layer === 'TRUNGTHE') {
         ctx.beginPath(); ctx.moveTo(x + 2.2, y - 2.1); ctx.lineTo(x + 4.1, y); ctx.lineTo(x + 2.2, y + 2.1); ctx.lineTo(x + 0.3, y); ctx.closePath();
         ctx.fillStyle = '#e11d48'; ctx.fill(); ctx.lineWidth = 0.25; ctx.strokeStyle = '#fff'; ctx.stroke();
+      } else if (layer === 'tru20') {
+        ctx.beginPath(); ctx.moveTo(x + 2.2, y - 2.1); ctx.lineTo(x + 4.1, y); ctx.lineTo(x + 2.2, y + 2.1); ctx.lineTo(x + 0.3, y); ctx.closePath();
+        ctx.fillStyle = '#4f46e5'; ctx.fill(); ctx.lineWidth = 0.25; ctx.strokeStyle = '#fff'; ctx.stroke();
       } else if (layer === 'TTLL') {
         rrect(ctx, x + 0.55, y - 1.65, 3.3, 3.3, 0.8); ctx.fillStyle = COLORS.TTLL; ctx.fill(); ctx.lineWidth = 0.25; ctx.strokeStyle = '#fff'; ctx.stroke();
       } else {
@@ -2219,7 +2450,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const T = { scale: sc, ox: ix + iw / 2 - SITE.cx * sc, oy: iy + ih / 2 + SITE.cy * sc };
     drawScene(ctx, T, {
       export: true, width: EXPORT_W, height: EXPORT_H, visible: ALL_VISIBLE, hover: -1,
-      markerScale: 4.1, glow: 10,
+      markerScale: 4.1, glow: 10, revcloud: true,
       baseLineW: 0.16 * S, baseTextMin: 0.95 * S, baseTextMax: 3.4 * S,
       pipeTodoW: 0.30 * S, pipeDoneW: 0.47 * S, pipeHaloW: 1.2 * S, pipeHalo: 'rgba(34,197,94,.30)',
       blockTodoW: 0.24 * S, blockDoneW: 0.34 * S,
@@ -2316,12 +2547,12 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const ly0 = legY + 9.9, lh = 5.0, cA = RX + 4, cB = RX + 63;
     drawLegendItem(ctx, 'dot', 'today', cA, ly0, 'Thi công trong ngày (xanh lam)');
     drawLegendItem(ctx, 'dot', 'done', cB, ly0, 'Đã TC (lũy kế trước)');
-    drawLegendItem(ctx, 'dot', 'CHIEUSANG', cA, ly0 + lh, 'Chiếu sáng – chưa TC');
-    drawLegendItem(ctx, 'dot', 'TRUNGTHE', cB, ly0 + lh, 'Trung thế – chưa TC');
+    drawLegendItem(ctx, 'dot', 'TRUNGTHE', cA, ly0 + lh, 'Trụ 18 m (đỏ) – chưa TC');
+    drawLegendItem(ctx, 'dot', 'tru20', cB, ly0 + lh, 'Trụ 20 m (xanh chàm) – chưa TC');
     drawLegendItem(ctx, 'line', 'today', cA, ly0 + 2 * lh, 'Tuyến ống – trong ngày');
     drawLegendItem(ctx, 'line', 'done', cB, ly0 + 2 * lh, 'Tuyến ống – lũy kế trước');
     drawLegendItem(ctx, 'line', 'TTLL', cA, ly0 + 3 * lh, 'Tuyến ống – chưa TC');
-    drawLegendItem(ctx, 'line', 'base', cB, ly0 + 3 * lh, 'Nền hiện trạng / đường');
+    drawLegendItem(ctx, 'dot', 'CHIEUSANG', cB, ly0 + 3 * lh, 'Chiếu sáng – chưa TC');
     txt(ctx, 'Ký hiệu thu nhỏ thành điểm màu khi xem toàn cảnh; phóng to để thấy hình dạng gốc.', RX + 4, legY + legH - 2.5, 2.15, '#94a3b8', 600, 'left', 'alphabetic', true);
 
     // notes
