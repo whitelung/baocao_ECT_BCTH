@@ -2184,6 +2184,38 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     rafPending = true;
     requestAnimationFrame(drawNow);
   }
+  const routeColors = ['#ffb020','#22c55e','#38bdf8','#f472b6','#a78bfa','#2dd4bf',
+    '#fb923c','#facc15','#60a5fa','#f87171','#e879f9'];
+  let previewRoute = 'D1', previewAllRoutes = false, savedRouteVisibility = null;
+  function drawRouteEditing(ctx, T) {
+    drawBase(ctx, T, { width:cssW, height:cssH, baseLineW:1, dark:isDark });
+    const routeColor = key => routeColors[ROUTE_CONFIGS.findIndex(r => r.key === key)];
+    function drawObject(o, active, color) {
+      const bb = o.bb;
+      if (T.ox+bb[2]*T.scale < -15 || T.ox+bb[0]*T.scale > cssW+15 ||
+          T.oy-bb[1]*T.scale < -15 || T.oy-bb[3]*T.scale > cssH+15) return;
+      ctx.beginPath();
+      if (o.kind === 'pipe') tracePipe(ctx, o, T);
+      else if (Math.max(o.w,o.h)*T.scale < 9.5) {
+        const x=T.ox+o.cx*T.scale, y=T.oy-o.cy*T.scale;
+        ctx.arc(x,y,active ? 5 : 3.5,0,Math.PI*2);
+      } else for (const p of o.prims) blockPath(ctx,p,T);
+      ctx.strokeStyle = active ? color : (isDark ? '#8290a3' : '#64748b');
+      ctx.globalAlpha = active ? 1 : .36;
+      ctx.lineWidth = active ? 2.8 : 1.5;
+      ctx.shadowColor = active ? color : 'transparent'; ctx.shadowBlur = active ? 12 : 0;
+      ctx.stroke();
+    }
+    ctx.save(); ctx.lineCap='round'; ctx.lineJoin='round';
+    const objects=Object.values(OBJS);
+    const activeRoute = o => {
+      const key = effectiveRoute(o.idx);
+      return key && (previewAllRoutes || key === previewRoute) ? key : null;
+    };
+    for (const o of objects) if (!activeRoute(o)) drawObject(o,false,null);
+    for (const o of objects) { const key=activeRoute(o); if (key) drawObject(o,true,routeColor(key)); }
+    ctx.restore();
+  }
   function drawNow() {
     rafPending = false;
     if (cssW < 2 || cssH < 2) return;
@@ -2192,7 +2224,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     ctx.clearRect(0, 0, cssW, cssH);
     ctx.fillStyle = isDark ? '#0b1220' : '#fbfcfe'; ctx.fillRect(0, 0, cssW, cssH);
     const T = getT();
-    drawScene(ctx, T, { width: cssW, height: cssH, visible, hover: hoverIdx, markerScale: 1, revcloud: showRevcloud, dark: isDark });
+    if (routePicking && !READONLY) drawRouteEditing(ctx, T);
+    else drawScene(ctx, T, { width: cssW, height: cssH, visible, hover: hoverIdx, markerScale: 1, revcloud: showRevcloud, dark: isDark });
     if (routePicking && !READONLY) {
       ctx.save();
       ctx.strokeStyle = '#f59e0b'; ctx.fillStyle = 'rgba(245,158,11,.22)';
@@ -2296,6 +2329,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   for (const L of LAYERS) for (const t of L.types) TYPE_META[L.key + '/' + t.key] = { layer: L, type: t };
 
   function tooltipHTML(obj) {
+    if (routePicking && !READONLY) return '<div class="tt-title">ObjectID ' + obj.idx +
+      '</div><div class="tt-row">Tuyến: ' + escHtml(effectiveRoute(obj.idx) || 'Chưa gán') + '</div>';
     const sv = state[obj.idx];
     const stCls = sv === 2 ? 'done' : (sv === 1 ? 'done' : 'todo');
     const stStyle = sv === 2 ? ' style="color:#22d3ee"' : '';
@@ -2545,9 +2580,10 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
 
     window.addEventListener('keydown', e => {
       const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.code === 'Space') { spaceDown = true; e.preventDefault(); return; }
       const k = e.key.toLowerCase();
+      if (routePicking && !READONLY && !['+','=','-','_','0','f','escape'].includes(k)) return;
       if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); }
       else if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -3175,8 +3211,6 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   function stateHash() {
     let h = 0x811c9dc5;
     for (let i = 0; i < N; i++) { h ^= (48 + state[i]); h = Math.imul(h, 0x01000193); }
-    const routes = JSON.stringify(routePayload());
-    for (let i=0; i<routes.length; i++) { h ^= routes.charCodeAt(i); h = Math.imul(h,0x01000193); }
     return (h >>> 0).toString(16);
   }
   function b64Utf8(str) {
@@ -3296,6 +3330,31 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       body:JSON.stringify(body) });
     if (!put.ok) throw new Error('route_mapping.json: ' + ghErrText(put.status, '', 'PUT'));
   }
+  async function syncRoutesManual() {
+    if (READONLY || syncBusy) return;
+    const settings = loadPubSettings();
+    if (!pubConfigured(settings)) {
+      toast('Hãy cấu hình GitHub trong nút Đồng bộ công khai trước.', 'err', 4800);
+      return;
+    }
+    if ((settings.path || 'state.json').split('/').filter(Boolean).pop() === 'route_mapping.json') {
+      toast('Tên tệp trạng thái phải khác route_mapping.json.', 'err'); return;
+    }
+    syncBusy = true;
+    const button = routePanel && routePanel.querySelector('[data-server]');
+    if (button) { button.disabled = true; button.textContent = 'Đang đồng bộ…'; }
+    updateSyncIndicator(); updateSyncModalStatus();
+    try {
+      await publishRouteFile(settings, settings.branch || 'main');
+      toast('Đã gửi route_mapping.json lên GitHub. Pages sẽ cập nhật sau khi triển khai.', 'ok', 4000);
+    } catch (err) {
+      toast('Không đồng bộ được ánh xạ: ' + (err.message || String(err)), 'err', 5200);
+    } finally {
+      syncBusy = false;
+      if (button) { button.disabled = false; button.textContent = 'Đồng bộ server'; }
+      updateSyncIndicator(); updateSyncModalStatus();
+    }
+  }
   /* ---------------- admin: push state.json to GitHub ---------------- */
   async function syncGitHub(opts) {
     opts = opts || {};
@@ -3365,7 +3424,6 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         throw new Error(ghErrText(putRes.status, detail, 'PUT'));
       }
 
-      await publishRouteFile(s, branch);
       const commit = pj && pj.commit && pj.commit.sha ? pj.commit.sha.slice(0, 7) : '';
       s.lastSyncAt = new Date().toISOString();
       s.lastSha = commit;
@@ -3560,6 +3618,9 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   }
   function closeRoutePicker() {
     routePicking = false; routeScan = false; routeSelection.clear();
+    document.body.classList.remove('route-editing');
+    if (savedRouteVisibility) { Object.assign(visible, savedRouteVisibility); savedRouteVisibility = null; }
+    region = null; drag = null;
     if (cv) cv.style.cursor = '';
     if (routePanel) {
       const scan = routePanel.querySelector('[data-scan]');
@@ -3575,6 +3636,14 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       .route-tools { position:fixed; right:16px; bottom:48px; z-index:1000;
         font:14px/1.45 system-ui,sans-serif; color:#0f172a; }
       .readonly .route-tools, .route-tools [hidden] { display:none !important; }
+      .route-editing .topbar, .route-editing .sidebar, .route-editing #modeChip { display:none !important; }
+      .route-editing #appRoot { height:100vh; min-height:0; }
+      .route-editing .workspace { flex-direction:row; }
+      .route-editing .stage { flex:1 1 auto; height:auto; min-height:0; }
+      .route-editing #cv { cursor:crosshair; }
+      .route-editing .route-tools section { max-height:calc(100vh - 120px); overflow:auto; }
+      .route-tools [data-route-key] { display:inline-block; width:12px; height:12px;
+        border-radius:50%; margin-right:5px; box-shadow:0 0 9px currentColor; }
       .route-tools button, .route-tools select { font:inherit; border:1px solid #94a3b8;
         border-radius:7px; padding:7px 10px; background:white; color:#0f172a; cursor:pointer; }
       .route-tools button:disabled { opacity:.5; cursor:default; }
@@ -3596,7 +3665,10 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
           <button type="button" data-scan aria-pressed="false">Quét chọn vùng</button>
         </div>
         <strong data-count></strong><div data-ids></div>
+        <div><i data-route-key></i><strong> Xem tuyến đang chọn</strong></div>
         <select aria-label="Tuyến đường"></select>
+        <label><input type="checkbox" data-all-routes> Hiện màu tất cả tuyến</label>
+        <p>Chọn tuyến để xem các đối tượng phát sáng. Bật tất cả để phân biệt màu từng tuyến. Đối tượng còn lại hiển thị mờ.</p>
         <div class="route-actions">
           <button type="button" data-assign data-needs-selection>Gán tuyến</button>
           <button type="button" data-auto data-needs-selection>Về tự động</button>
@@ -3604,6 +3676,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
           <button type="button" data-clear data-needs-selection>Bỏ chọn</button>
         </div>
         <div class="route-actions">
+          <button type="button" data-server>Đồng bộ server</button>
           <button type="button" data-export>Xuất ánh xạ</button>
           <button type="button" data-import>Nhập ánh xạ</button>
           <button type="button" data-close>Đóng</button>
@@ -3618,6 +3691,18 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       const option = document.createElement('option');
       option.value = r.key; option.textContent = r.label; select.appendChild(option);
     }
+    const updatePreview = () => {
+      previewRoute = select.value;
+      const color = routeColors[Math.max(0, ROUTE_CONFIGS.findIndex(r => r.key === previewRoute))];
+      const key = find('[data-route-key]'); key.style.backgroundColor = color; key.style.color = color;
+      requestDraw();
+    };
+    find('[data-all-routes]').addEventListener('change', e => {
+      previewAllRoutes = e.target.checked; requestDraw();
+    });
+    select.addEventListener('change', updatePreview);
+    updatePreview();
+    find('[data-server]').onclick = syncRoutesManual;
     const scanButton = find('[data-scan]');
     function setRouteScan(on) {
       routeScan = on;
@@ -3630,9 +3715,14 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       if (READONLY) return;
       if (routePicking) { closeRoutePicker(); return; }
       setMode('click');
+      savedRouteVisibility = Object.assign({}, visible);
+      Object.assign(visible, ALL_VISIBLE);
+      document.body.classList.add('route-editing');
       routePicking = true; routePanel.hidden = false;
+      hideTooltip(); hoverIdx = -1;
+      requestAnimationFrame(resizeCanvas);
       routeToggle.setAttribute('aria-expanded', 'true');
-      updateRoutePicker(); requestDraw();
+      updatePreview(); updateRoutePicker(); requestDraw();
     };
     function commitRoute(action) {
       if (READONLY || !routePicking || !routeSelection.size) return;
@@ -3643,7 +3733,6 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       routeRevision++;
       const saved = saveRouteOverrides();
       rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); requestDraw();
-      onStateChangedForSync();
       toast(saved ? 'Đã lưu phân loại tuyến trên trình duyệt.' : 'Không lưu được cục bộ. Hãy xuất ánh xạ JSON.', saved ? 'ok' : 'err');
     }
     find('[data-assign]').onclick = () => commitRoute('assign');
@@ -3670,7 +3759,6 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         if (Object.keys(valid).length !== Object.keys(data.routes).length) throw new Error('Invalid IDs or routes');
         routeOverrides = Object.assign({}, routeOverrides, valid);
         routeRevision++;
-        onStateChangedForSync();
         const saved = saveRouteOverrides();
         rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); requestDraw();
         toast(saved ? 'Đã nhập và lưu ánh xạ.' : 'Đã nhập nhưng chưa lưu được cục bộ.', saved ? 'ok' : 'err');
