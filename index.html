@@ -390,7 +390,7 @@ body.dark .sync-help{border-top-color:#243249}
         <button id="btnSync" class="btn sync-btn" title="Đồng bộ trạng thái hiện tại lên trang công khai (GitHub Pages)"><span id="syncDot" class="sync-dot"></span>Đồng bộ công khai</button>
       </div>
       <div class="btn-group">
-        <button id="btnPng" class="btn primary" title="Xuất ảnh PNG toàn cảnh kèm bảng khối lượng (A3, 300 dpi)">Xuất ảnh PNG</button>
+        <button id="btnPng" class="btn primary" title="Xuất 2 ảnh PNG riêng: toàn cảnh và breakdown theo tuyến (A3, 300 dpi)">Xuất ảnh PNG</button>
         <button id="btnPdf" class="btn primary" title="Xuất PDF toàn cảnh kèm bảng khối lượng (A3 ngang)">Xuất PDF</button>
       </div>
       <div class="btn-group">
@@ -1069,6 +1069,20 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     ] },
   ];
 
+  const ROUTE_CONFIGS = [
+    { key: 'D1', label: 'Đường D1', textPattern: /ĐƯỜNG\s+D1\b/i },
+    { key: 'N1', label: 'Đường N1', textPattern: /ĐƯỜNG\s+N1/i },
+    { key: 'N3', label: 'Đường N3', textPattern: /ĐƯỜNG\s+N3/i },
+    { key: 'N4', label: 'Đường N4', textPattern: /ĐƯỜNG\s+N4/i },
+    { key: 'N5', label: 'Đường N5', textPattern: /ĐƯỜNG\s+N5/i },
+    { key: 'N6', label: 'Đường N6', textPattern: /ĐƯỜNG\s+N6/i },
+    { key: 'D2', label: 'Đường D2', textPattern: /ĐƯỜNG\s+D2\b/i },
+    { key: 'D7', label: 'Đường D7', textPattern: /ĐƯỜNG\s+D7\b/i },
+    { key: 'D14', label: 'Đường D14', textPattern: /ĐƯỜNG\s+D14\b/i },
+    { key: 'D16', label: 'Đường D16', textPattern: /ĐƯỜNG\s+D16\b/i },
+    { key: 'PB-BC-CĐ', label: 'Đường PB-BC-CĐ (Phước Bình - Bàu Cạn - Cẩm Đường)', textPattern: /(?:PHƯỚC\s+BÌNH.*BÀU\s+CẠN.*CẨM\s+ĐƯỜNG|ĐƯỜNG\s+BÀU\s+CẠN)/i },
+  ];
+
   /* ---- gom nhóm hiển thị / thống kê (theo yêu cầu người dùng) ----
    *  - den12m            → "Đèn đơn 10 m"
    *  - dendoi + den3     → gộp thành "Đèn đôi 10 m"  (key dendoi_10m)
@@ -1288,6 +1302,27 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   for (const b of BLOCKS) OBJS[b.idx] = b;
   for (const p of PIPES) OBJS[p.idx] = p;
 
+  const ROUTE_LABELS = RAW.base.texts.map(t => {
+    const route = ROUTE_CONFIGS.find(r => r.textPattern.test(t[4] || ''));
+    return route ? { x: t[0], y: t[1], key: route.key } : null;
+  }).filter(Boolean);
+
+  function routeForObject(o) {
+    let best = null;
+    for (const label of ROUTE_LABELS) {
+      const d2 = (o.cx - label.x) ** 2 + (o.cy - label.y) ** 2;
+      if (!best || d2 < best.d2) best = { key: label.key, d2 };
+    }
+    return best ? best.key : null;
+  }
+
+  const ROUTE_INDEX = {};
+  for (const route of ROUTE_CONFIGS) ROUTE_INDEX[route.key] = [];
+  for (const o of Object.values(OBJS)) {
+    const route = routeForObject(o);
+    if (route) ROUTE_INDEX[route].push(o.idx);
+  }
+
   /* ---- type index lists ---- */
   const TYPE_INDEX = {};
   for (const L of LAYERS) for (const t of L.types) TYPE_INDEX[L.key + '/' + t.key] = [];
@@ -1454,6 +1489,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         };
       }
     }
+
     const layers = LAYERS.map(L => {
       let total = 0, done = 0, today = 0;
       for (const t of L.types) { const s = per[L.key + '/' + t.key]; total += s.total; done += s.done; today += s.today; }
@@ -1469,6 +1505,41 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       pct: N ? totalDone / N * 100 : 0, todayPct: N ? totalToday / N * 100 : 0,
       per, layers, blockTotal: NB, blockDone, blockToday, pipeStat,
     };
+  }
+
+  function computeRouteStats() {
+    return ROUTE_CONFIGS.map(route => {
+      const categories = {
+        trungThe: { today: 0, done: 0, total: 0 },
+        chieuSang: { today: 0, done: 0, total: 0 },
+        ttll: { todayHoga: 0, doneHoga: 0, totalHoga: 0, todayLen: 0, doneLen: 0, totalLen: 0 },
+      };
+      for (const idx of ROUTE_INDEX[route.key]) {
+        const o = OBJS[idx];
+        const isToday = state[idx] === 2;
+        const isDone = state[idx] >= 1;
+        if (o.layer === 'TRUNGTHE') {
+          categories.trungThe.total++;
+          if (isDone) categories.trungThe.done++;
+          if (isToday) categories.trungThe.today++;
+        } else if (o.layer === 'CHIEUSANG') {
+          categories.chieuSang.total++;
+          if (isDone) categories.chieuSang.done++;
+          if (isToday) categories.chieuSang.today++;
+        } else if (o.layer === 'TTLL') {
+          if (o.kind === 'pipe') {
+            categories.ttll.totalLen += o.len;
+            if (isDone) categories.ttll.doneLen += o.len;
+            if (isToday) categories.ttll.todayLen += o.len;
+          } else {
+            categories.ttll.totalHoga++;
+            if (isDone) categories.ttll.doneHoga++;
+            if (isToday) categories.ttll.todayHoga++;
+          }
+        }
+      }
+      return { key: route.key, label: route.label, categories };
+    });
   }
 
   /* ---- JSON import/export ---- */
@@ -2610,37 +2681,37 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const colName = x0 + 3.5, colUnit = x0 + 49.5, colToday = x0 + 66.5, colDone = x0 + 84.5, colTotal = x0 + 101.5, colPct = x0 + 117;
     // header
     ctx.fillStyle = '#eef2f7'; rrect(ctx, x0, cur, 118, 6.6, 1.2); ctx.fill();
-    txt(ctx, 'HẠNG MỤC', x0 + 2.5, cur + 4.35, 2.35, '#64748b', 800);
-    txt(ctx, 'ĐVT', colUnit, cur + 4.35, 2.35, '#64748b', 800, 'center');
-    txt(ctx, 'TRONG NGÀY', colToday, cur + 4.35, 2.15, '#0e7490', 800, 'right');
-    txt(ctx, 'LŨY KẾ', colDone, cur + 4.35, 2.35, '#15803d', 800, 'right');
-    txt(ctx, 'TỔNG', colTotal, cur + 4.35, 2.35, '#64748b', 800, 'right');
-    txt(ctx, '%', colPct, cur + 4.35, 2.35, '#64748b', 800, 'right');
+    txt(ctx, 'HẠNG MỤC', x0 + 2.5, cur + 4.35, 2.8, '#64748b', 800);
+    txt(ctx, 'ĐVT', colUnit, cur + 4.35, 2.8, '#64748b', 800, 'center');
+    txt(ctx, 'TRONG NGÀY', colToday, cur + 4.35, 2.55, '#0e7490', 800, 'right');
+    txt(ctx, 'LŨY KẾ', colDone, cur + 4.35, 2.8, '#15803d', 800, 'right');
+    txt(ctx, 'TỔNG', colTotal, cur + 4.35, 2.8, '#64748b', 800, 'right');
+    txt(ctx, '%', colPct, cur + 4.35, 2.8, '#64748b', 800, 'right');
     cur += 6.6;
     for (const lay of LAYERS) {
       const ls = st.layers.find(l => l.key === lay.key);
       cur += 0.8;
       ctx.fillStyle = hexA(lay.color, 0.10); rrect(ctx, x0, cur, 118, 6.4, 1.1); ctx.fill();
       ctx.fillStyle = lay.color; rrect(ctx, x0, cur, 1.5, 6.4, 0.6); ctx.fill();
-      txt(ctx, lay.title, colName, cur + 4.25, 2.8, '#0f172a', 800);
-      if (ls.today > 0) txt(ctx, `+${fmtInt(ls.today)}`, colToday, cur + 4.25, 2.55, '#0e7490', 800, 'right');
-      txt(ctx, `${fmtInt(ls.done)}/${fmtInt(ls.total)}`, colPct, cur + 4.25, 2.7, '#334155', 800, 'right');
+      txt(ctx, lay.title, colName, cur + 4.25, 3.25, '#0f172a', 800);
+      if (ls.today > 0) txt(ctx, `+${fmtInt(ls.today)}`, colToday, cur + 4.25, 3.0, '#0e7490', 800, 'right');
+      txt(ctx, `${fmtInt(ls.done)}/${fmtInt(ls.total)}`, colPct, cur + 4.25, 3.1, '#334155', 800, 'right');
       cur += 6.4;
       for (const ts of ls.types) {
         const td = lay.types.find(t => t.key === ts.key);
-        const rh = 5.75, by = cur + rh / 2 + 1.0;
-        txt(ctx, td.label, colName, by, 2.7, '#334155', 600);
-        txt(ctx, td.unit, colUnit, by, 2.4, '#64748b', 600, 'center');
+        const rh = 6.6, by = cur + rh / 2 + 1.0;
+        txt(ctx, td.label, colName, by, 3.15, '#334155', 600);
+        txt(ctx, td.unit, colUnit, by, 2.85, '#64748b', 600, 'center');
         if (td.isPipe) {
-          txt(ctx, ts.todayLen > 0 ? `+${fmtLen(ts.todayLen)}` : '—', colToday, by, 2.6, ts.todayLen > 0 ? TODAY_DARK : '#cbd5e1', ts.todayLen > 0 ? 800 : 600, 'right');
-          txt(ctx, fmtLen(ts.doneLen), colDone, by, 2.75, ts.doneLen > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
-          txt(ctx, fmtLen(ts.len), colTotal, by, 2.55, '#475569', 600, 'right');
-          txt(ctx, fmtPct(ts.lenPct), colPct, by, 2.4, '#64748b', 600, 'right');
+          txt(ctx, ts.todayLen > 0 ? `+${fmtLen(ts.todayLen)}` : '—', colToday, by, 3.05, ts.todayLen > 0 ? TODAY_DARK : '#cbd5e1', ts.todayLen > 0 ? 800 : 600, 'right');
+          txt(ctx, fmtLen(ts.doneLen), colDone, by, 3.2, ts.doneLen > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
+          txt(ctx, fmtLen(ts.len), colTotal, by, 3.0, '#475569', 600, 'right');
+          txt(ctx, fmtPct(ts.lenPct), colPct, by, 2.85, '#64748b', 600, 'right');
         } else {
-          txt(ctx, ts.today > 0 ? `+${fmtInt(ts.today)}` : '—', colToday, by, 2.6, ts.today > 0 ? TODAY_DARK : '#cbd5e1', ts.today > 0 ? 800 : 600, 'right');
-          txt(ctx, fmtInt(ts.done), colDone, by, 2.75, ts.done > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
-          txt(ctx, fmtInt(ts.total), colTotal, by, 2.55, '#475569', 600, 'right');
-          txt(ctx, fmtPct(ts.pct), colPct, by, 2.4, '#64748b', 600, 'right');
+          txt(ctx, ts.today > 0 ? `+${fmtInt(ts.today)}` : '—', colToday, by, 3.05, ts.today > 0 ? TODAY_DARK : '#cbd5e1', ts.today > 0 ? 800 : 600, 'right');
+          txt(ctx, fmtInt(ts.done), colDone, by, 3.2, ts.done > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
+          txt(ctx, fmtInt(ts.total), colTotal, by, 3.0, '#475569', 600, 'right');
+          txt(ctx, fmtPct(ts.pct), colPct, by, 2.85, '#64748b', 600, 'right');
         }
         ctx.strokeStyle = '#e8edf3'; ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(x0 + 1, cur + rh); ctx.lineTo(x0 + 117, cur + rh); ctx.stroke();
         cur += rh;
@@ -2650,13 +2721,13 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const th = 8.2;
     ctx.fillStyle = '#ecfdf5'; rrect(ctx, x0, cur, 118, th, 1.3); ctx.fill();
     ctx.strokeStyle = '#86efac'; ctx.lineWidth = 0.28; ctx.stroke();
-    txt(ctx, 'TỔNG CỘNG (đối tượng)', colName, cur + th / 2 + 1.05, 2.75, '#14532d', 800);
+    txt(ctx, 'TỔNG CỘNG (đối tượng)', colName, cur + th / 2 + 1.05, 3.2, '#14532d', 800);
     const by = cur + th / 2 + 1.05;
-    txt(ctx, '—', colUnit, by, 2.4, '#64748b', 600, 'center');
-    txt(ctx, st.today > 0 ? `+${fmtInt(st.today)}` : '0', colToday, by, 2.85, st.today > 0 ? TODAY_DARK : '#64748b', 800, 'right');
-    txt(ctx, fmtInt(st.done), colDone, by, 2.95, DONE_DARK, 800, 'right');
-    txt(ctx, fmtInt(st.total), colTotal, by, 2.65, '#14532d', 700, 'right');
-    txt(ctx, fmtPct(st.pct), colPct, by, 2.65, DONE_DARK, 800, 'right');
+    txt(ctx, '—', colUnit, by, 2.85, '#64748b', 600, 'center');
+    txt(ctx, st.today > 0 ? `+${fmtInt(st.today)}` : '0', colToday, by, 3.25, st.today > 0 ? TODAY_DARK : '#64748b', 800, 'right');
+    txt(ctx, fmtInt(st.done), colDone, by, 3.35, DONE_DARK, 800, 'right');
+    txt(ctx, fmtInt(st.total), colTotal, by, 3.05, '#14532d', 700, 'right');
+    txt(ctx, fmtPct(st.pct), colPct, by, 3.05, DONE_DARK, 800, 'right');
     cur += th;
     return cur;
   }
@@ -2697,7 +2768,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         ctx.beginPath(); ctx.moveTo(x - 0.3, y); ctx.lineTo(x + 4.9, y); ctx.strokeStyle = '#8b5cf6'; ctx.lineWidth = 0.62; ctx.stroke();
       }
     }
-    txt(ctx, label, x + 8, y + 0.95, 2.65, '#334155', 600);
+    txt(ctx, label, x + 8, y + 0.95, 3.15, '#334155', 600);
   }
 
   function buildExportCanvas() {
@@ -2783,7 +2854,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     })();
 
     // map caption (bottom-right)
-    txt(ctx, `SƠ ĐỒ TỔNG THỂ · ${fmtInt(NB)} cấu kiện · ${fmtInt(NP)} đoạn ống (~20 m/đoạn)`, MP.x + MP.w - 4, MP.y + MP.h - 3.2, 2.4, '#94a3b8', 700, 'right');
+    txt(ctx, `SƠ ĐỒ TỔNG THỂ · ${fmtInt(NB)} cấu kiện · ${fmtInt(NP)} đoạn ống (~20 m/đoạn)`, MP.x + MP.w - 4, MP.y + MP.h - 3.2, 2.8, '#94a3b8', 700, 'right');
 
     /* ---------- right sidebar ---------- */
     const RX = 284, RW = 121;   // right column x & width (284..405)
@@ -2791,11 +2862,11 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     // summary card
     ctx.fillStyle = '#f6fbf7'; rrect(ctx, RX, 35, RW, 31.5, 2.4); ctx.fill();
     ctx.strokeStyle = '#cfe9d8'; ctx.lineWidth = 0.3; ctx.stroke();
-    txt(ctx, 'LŨY KẾ HOÀN THÀNH', RX + 4, 42.3, 2.5, '#64748b', 800);
-    txt(ctx, fmtPct(st.pct), RX + 4, 54.4, 12.2, DONE_DARK, 800);
-    txt(ctx, `${fmtInt(st.done)} / ${fmtInt(st.total)} đối tượng`, RX + RW - 4, 49.4, 2.9, '#334155', 700, 'right');
-    txt(ctx, `Trong ngày: +${fmtInt(st.today)} đối tượng` + (st.pipeStat.today > 0 ? ` (+${fmtLen(st.pipeStat.todayLen)} m ống)` : ''), RX + RW - 4, 53.1, 2.5, st.today > 0 ? TODAY_DARK : '#64748b', 800, 'right');
-    txt(ctx, `Trước đó: ${fmtInt(st.prev)} · Cấu kiện: ${fmtInt(st.blockDone)}/${fmtInt(st.blockTotal)}`, RX + RW - 4, 56.6, 2.3, '#64748b', 600, 'right');
+    txt(ctx, 'LŨY KẾ HOÀN THÀNH', RX + 4, 42.3, 3.0, '#64748b', 800);
+    txt(ctx, fmtPct(st.pct), RX + 4, 54.4, 13.8, DONE_DARK, 800);
+    txt(ctx, `${fmtInt(st.done)} / ${fmtInt(st.total)} đối tượng`, RX + RW - 4, 49.4, 3.35, '#334155', 700, 'right');
+    txt(ctx, `Trong ngày: +${fmtInt(st.today)} đối tượng` + (st.pipeStat.today > 0 ? ` (+${fmtLen(st.pipeStat.todayLen)} m ống)` : ''), RX + RW - 4, 53.1, 2.85, st.today > 0 ? TODAY_DARK : '#64748b', 800, 'right');
+    txt(ctx, `Trước đó: ${fmtInt(st.prev)} · Cấu kiện: ${fmtInt(st.blockDone)}/${fmtInt(st.blockTotal)}`, RX + RW - 4, 56.6, 2.65, '#64748b', 600, 'right');
     // progress bar
     ctx.fillStyle = '#dcefe3'; rrect(ctx, RX + 4, 59.3, RW - 8, 2.9, 1.45); ctx.fill();
     if (st.pct > 0) {
@@ -2805,38 +2876,16 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
 
     // table
-    txt(ctx, 'BẢNG KHỐI LƯỢNG ĐÃ THI CÔNG', RX, 72.8, 3.05, '#0f172a', 800);
-    txt(ctx, `${LAYERS.length} lớp · ${LAYERS.reduce((a, l) => a + l.types.length, 0)} hạng mục`, RX + RW, 72.8, 2.4, '#94a3b8', 600, 'right');
+    txt(ctx, 'BẢNG KHỐI LƯỢNG ĐÃ THI CÔNG', RX, 72.8, 3.55, '#0f172a', 800);
+    txt(ctx, `${LAYERS.length} lớp · ${LAYERS.reduce((a, l) => a + l.types.length, 0)} hạng mục`, RX + RW, 72.8, 2.85, '#94a3b8', 600, 'right');
     const tableEnd = drawExportTable(ctx, st, RX, 75.2);
 
-    // progress by layer card
-    const progTitleY = tableEnd + 5.6;
-    txt(ctx, 'TIẾN ĐỘ THEO LỚP', RX + 0.5, progTitleY, 2.5, '#64748b', 800);
-    const pgY = progTitleY + 2.2, pgH = 30.0;
-    ctx.fillStyle = '#fbfcfe'; rrect(ctx, RX, pgY, RW, pgH, 2.2); ctx.fill();
-    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.28; ctx.stroke();
-    const rowH = (pgH - 3.6) / st.layers.length;
-    st.layers.forEach((ls, i) => {
-      const lay = LAYERS[i];
-      const ry = pgY + 2.0 + i * rowH;
-      ctx.beginPath(); ctx.arc(RX + 5.4, ry + 2.35, 1.05, 0, Math.PI * 2); ctx.fillStyle = lay.color; ctx.fill();
-      txt(ctx, lay.title, RX + 8.2, ry + 3.35, 2.75, '#1e293b', 800);
-      txt(ctx, `${fmtInt(ls.done)} / ${fmtInt(ls.total)}`, RX + 60, ry + 3.35, 2.6, '#475569', 700, 'right');
-      txt(ctx, fmtPct(ls.pct), RX + RW - 4, ry + 3.35, 2.75, ls.done > 0 ? DONE_DARK : '#94a3b8', 800, 'right');
-      const bx = RX + 4, by = ry + 5.0, bw = RW - 8, bh = 2.5;
-      ctx.fillStyle = '#e8eef5'; rrect(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
-      if (ls.pct > 0) {
-        const w = Math.max(bh, bw * clamp(ls.pct, 0, 100) / 100);
-        ctx.fillStyle = lay.color; rrect(ctx, bx, by, w, bh, bh / 2); ctx.fill();
-      }
-    });
-
     // legend
-    const legY = pgY + pgH + 4.2, legH = 32.4;
+    const legY = tableEnd + 5.6, legH = 54.0;
     ctx.fillStyle = '#fbfcfe'; rrect(ctx, RX, legY, RW, legH, 2.2); ctx.fill();
     ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.28; ctx.stroke();
-    txt(ctx, 'CHÚ THÍCH', RX + 4, legY + 4.9, 2.5, '#64748b', 800);
-    const ly0 = legY + 9.9, lh = 5.0, cA = RX + 4, cB = RX + 63;
+    txt(ctx, 'CHÚ THÍCH', RX + 4, legY + 5.8, 3.0, '#64748b', 800);
+    const ly0 = legY + 13.0, lh = 8.0, cA = RX + 4, cB = RX + 63;
     drawLegendItem(ctx, 'dot', 'today', cA, ly0, 'Thi công trong ngày (xanh lam)');
     drawLegendItem(ctx, 'dot', 'done', cB, ly0, 'Đã TC (lũy kế trước)');
     drawLegendItem(ctx, 'dot', 'TRUNGTHE', cA, ly0 + lh, 'Trụ 18 m (đỏ) – chưa TC');
@@ -2845,29 +2894,75 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     drawLegendItem(ctx, 'line', 'done', cB, ly0 + 2 * lh, 'Tuyến ống – lũy kế trước');
     drawLegendItem(ctx, 'line', 'TTLL', cA, ly0 + 3 * lh, 'Tuyến ống – chưa TC');
     drawLegendItem(ctx, 'dot', 'CHIEUSANG', cB, ly0 + 3 * lh, 'Chiếu sáng – chưa TC');
-    txt(ctx, 'Ký hiệu thu nhỏ thành điểm màu khi xem toàn cảnh; phóng to để thấy hình dạng gốc.', RX + 4, legY + legH - 2.5, 2.15, '#94a3b8', 600, 'left', 'alphabetic', true);
-
-    // notes
-    const notesY = legY + legH + 4.8;
-    txt(ctx, 'GHI CHÚ', RX + 0.5, notesY, 2.5, '#64748b', 800);
-    const notes = [
-      'Nguồn dữ liệu: XREF_SDD.dwg (model space) — lớp CHIEUSANG, TRUNGTHE, TTLL và lớp 0 làm nền hiện trạng.',
-      `Gồm ${fmtInt(NB)} cấu kiện block + ${fmtInt(NP)} đoạn ống TTLL (cắt ~20 m/đoạn từ ${fmtInt(RAW_NP)} LWPOLYLINE gốc). Đèn đơn 8 m (don8, nguyên lớp HKT) đã chuyển sang CHIẾU SÁNG; đèn đôi + đèn 3 gộp thành mục “Đèn đôi 10 m”.`,
-      'Chiều dài ống TTLL = tổng chiều dài hình học polyline (kể cả đoạn cong bulge), chưa quy đổi tim tuyến; đơn vị mét.',
-      'Trạng thái “đã thi công” do người dùng đánh dấu; bảng khối lượng chỉ gồm số lượng và chiều dài, không gồm đơn giá.',
-    ];
-    let ny = notesY + 4.3;
-    for (const n of notes) {
-      ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(RX + 1.4, ny - 0.95, 0.55, 0, Math.PI * 2); ctx.fill();
-      const lines = wrapLines(ctx, n, RW - 5, 2.45, 600);
-      for (const ln of lines) { txt(ctx, ln, RX + 3.8, ny, 2.45, '#475569', 600); ny += 3.45; }
-      ny += 0.7;
-    }
+    txt(ctx, 'Ký hiệu thu nhỏ thành điểm màu khi xem toàn cảnh; phóng to để thấy hình dạng gốc.', RX + 4, legY + legH - 4.0, 2.65, '#94a3b8', 600, 'left', 'alphabetic', true);
 
     // footer
-    txt(ctx, 'BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&T · Sơ đồ thi công & khối lượng', 15, 285.2, 2.25, '#94a3b8', 600);
-    txt(ctx, `Xuất từ báo cáo trực tuyến · ${nowDisplay()} · Trang 1/1`, 405, 285.2, 2.25, '#94a3b8', 600, 'right');
+    txt(ctx, 'BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&T · Sơ đồ thi công & khối lượng', 15, 285.2, 2.65, '#94a3b8', 600);
+    txt(ctx, `Xuất từ báo cáo trực tuyến · ${nowDisplay()} · Trang 1/1`, 405, 285.2, 2.65, '#94a3b8', 600, 'right');
 
+    return canvas;
+  }
+
+  function formatRouteTTLL(stats, mode) {
+    const hoga = mode === 'today' ? stats.todayHoga : (mode === 'done' ? stats.doneHoga : stats.totalHoga);
+    const len = mode === 'today' ? stats.todayLen : (mode === 'done' ? stats.doneLen : stats.totalLen);
+    const parts = [];
+    if (hoga > 0) parts.push(`${fmtInt(hoga)} hố ga`);
+    if (len > 0) parts.push(`${fmtLen(len)} m`);
+    return parts.length ? parts.join(' · ') : '—';
+  }
+
+  function buildRouteExportCanvas() {
+    const routeRows = computeRouteStats();
+    const canvas = document.createElement('canvas');
+    canvas.width = EXPORT_W; canvas.height = EXPORT_H;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, EXPORT_W, EXPORT_H);
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+    txt(ctx, 'BÁO CÁO THI CÔNG THEO TUYẾN ĐƯỜNG', 15, 22, 8.2, '#0f172a', 800);
+    txt(ctx, `Xuất từ báo cáo trực tuyến · ${nowDisplay()} · Trang 2/2`, 405, 22, 2.65, '#94a3b8', 600, 'right');
+    txt(ctx, 'Nhà thầu EC&T - THI CÔNG PHÂN KHU 01', 15, 29, 3.25, '#475569', 600);
+
+    const x0 = 15, y0 = 36, w = 390;
+    const cCategory = x0 + 3, cToday = x0 + 205, cDone = x0 + 270, cTotal = x0 + 335;
+    const headerH = 11.5, rowH = 7.0;
+    ctx.fillStyle = '#eef2f7'; rrect(ctx, x0, y0, w, headerH, 1.4); ctx.fill();
+    txt(ctx, 'TUYẾN / HẠNG MỤC', cCategory, y0 + 7.6, 4.65, '#64748b', 800);
+    txt(ctx, 'TRONG NGÀY', cToday, y0 + 7.6, 4.65, '#0e7490', 800, 'right');
+    txt(ctx, 'LŨY KẾ', cDone, y0 + 7.6, 4.65, '#15803d', 800, 'right');
+    txt(ctx, 'TỔNG KL', cTotal, y0 + 7.6, 4.65, '#64748b', 800, 'right');
+
+    let y = y0 + headerH;
+    const categoryDefs = [
+      { key: 'trungThe', label: 'Trung Thế' },
+      { key: 'chieuSang', label: 'Chiếu sáng' },
+      { key: 'ttll', label: 'TTLL' },
+    ];
+    routeRows.forEach((route, routeIdx) => {
+      categoryDefs.forEach(cat => {
+        const st = route.categories[cat.key];
+        ctx.fillStyle = routeIdx % 2 ? '#f8fafc' : '#ffffff';
+        ctx.fillRect(x0, y, w, rowH);
+        txt(ctx, `${route.label} (${cat.label})`, cCategory, y + 4.55, 5.175, '#334155', 700);
+        if (cat.key === 'ttll') {
+          txt(ctx, formatRouteTTLL(st, 'today'), cToday, y + 4.55, 4.875, st.todayHoga > 0 || st.todayLen > 0 ? TODAY_DARK : '#94a3b8', 700, 'right');
+          txt(ctx, formatRouteTTLL(st, 'done'), cDone, y + 4.55, 4.875, st.doneHoga > 0 || st.doneLen > 0 ? DONE_DARK : '#94a3b8', 700, 'right');
+          txt(ctx, formatRouteTTLL(st, 'total'), cTotal, y + 4.55, 4.875, '#475569', 700, 'right');
+        } else {
+          txt(ctx, st.today > 0 ? `+${fmtInt(st.today)}` : '—', cToday, y + 4.55, 4.875, st.today > 0 ? TODAY_DARK : '#94a3b8', 700, 'right');
+          txt(ctx, fmtInt(st.done), cDone, y + 4.55, 4.875, st.done > 0 ? DONE_DARK : '#94a3b8', 700, 'right');
+          txt(ctx, fmtInt(st.total), cTotal, y + 4.55, 4.875, '#475569', 700, 'right');
+        }
+        ctx.strokeStyle = '#e8edf3'; ctx.lineWidth = 0.2; ctx.beginPath(); ctx.moveTo(x0, y + rowH); ctx.lineTo(x0 + w, y + rowH); ctx.stroke();
+        y += rowH;
+      });
+    });
+
+    txt(ctx, 'BÁO CÁO THI CÔNG KHU 01 - NHÀ THẦU EC&T · Breakdown theo tuyến đường', 15, 285.2, 2.65, '#94a3b8', 600);
+    txt(ctx, 'Trang 2/2', 405, 285.2, 2.65, '#94a3b8', 600, 'right');
     return canvas;
   }
 
@@ -2877,25 +2972,32 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     exporting = true;
     const busy = $('#busy'), btxt = $('#busyText');
     busy.hidden = false;
-    btxt.textContent = kind === 'pdf' ? 'Đang tạo file PDF A3 (300 dpi)…' : 'Đang tạo ảnh PNG A3 (300 dpi)…';
+    btxt.textContent = kind === 'pdf' ? 'Đang tạo file PDF A3 (300 dpi)…' : 'Đang tạo 2 ảnh PNG A3 (300 dpi)…';
     await new Promise(r => setTimeout(r, 60));
     try {
       const canvas = buildExportCanvas();
+      const routeCanvas = buildRouteExportCanvas();
       const stamp = nowStamp();
       if (kind === 'png') {
-        const blob = await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('Không tạo được PNG (có thể thiếu bộ nhớ).')), 'image/png'));
-        downloadBlob(blob, `BC_THI_CONG_KHU01_ECT_${stamp}.png`);
-        toast('Đã xuất ảnh PNG A3 (4961 × 3508 px).', 'ok', 2400);
+        const overviewBlob = await new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('Không tạo được PNG toàn cảnh.')), 'image/png'));
+        const routeBlob = await new Promise((res, rej) => routeCanvas.toBlob(b => b ? res(b) : rej(new Error('Không tạo được PNG theo tuyến.')), 'image/png'));
+        downloadBlob(overviewBlob, `BC_THI_CONG_KHU01_ECT_TOAN_CANH_${stamp}.png`);
+        downloadBlob(routeBlob, `BC_THI_CONG_KHU01_ECT_THEO_TUYEN_${stamp}.png`);
+        toast('Đã xuất 2 ảnh PNG A3 riêng: toàn cảnh và theo tuyến.', 'ok', 2400);
       } else {
         if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('Không tìm thấy thư viện jsPDF.');
         const pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true });
         const jpg = canvas.toDataURL('image/jpeg', 0.95);
         pdf.addImage(jpg, 'JPEG', 0, 0, 420, 297, undefined, 'FAST');
+        pdf.addPage('a3', 'landscape');
+        const routeJpg = routeCanvas.toDataURL('image/jpeg', 0.95);
+        pdf.addImage(routeJpg, 'JPEG', 0, 0, 420, 297, undefined, 'FAST');
         pdf.setProperties({ title: 'BAO CAO THI CONG KHU 01 - NHA THAU EC&T', subject: 'Bảng khối lượng đã thi công', creator: 'EC&T viewer' });
         pdf.save(`BC_THI_CONG_KHU01_ECT_${stamp}.pdf`);
-        toast('Đã xuất file PDF A3 ngang.', 'ok', 2400);
+        toast('Đã xuất file PDF A3 ngang 2 trang.', 'ok', 2400);
       }
       canvas.width = 0; canvas.height = 0;
+      routeCanvas.width = 0; routeCanvas.height = 0;
     } catch (err) {
       console.error(err);
       toast('Lỗi xuất file: ' + (err && err.message ? err.message : err), 'err', 4800);
