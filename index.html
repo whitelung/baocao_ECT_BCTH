@@ -1318,9 +1318,66 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
 
   const ROUTE_INDEX = {};
   for (const route of ROUTE_CONFIGS) ROUTE_INDEX[route.key] = [];
-  for (const o of Object.values(OBJS)) {
-    const route = routeForObject(o);
-    if (route) ROUTE_INDEX[route].push(o.idx);
+  const ROUTE_STORAGE = 'XREF_SDD_route_overrides_v1';
+  const routeKeys = new Set(ROUTE_CONFIGS.map(r => r.key));
+  let routeOverrides = {};
+  function validRouteOverrides(data) {
+    const result = {};
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return result;
+    for (const [id, route] of Object.entries(data)) {
+      if (/^(0|[1-9][0-9]*)$/.test(id) && Object.prototype.hasOwnProperty.call(OBJS, id) &&
+          (route === null || routeKeys.has(route))) result[id] = route;
+    }
+    return result;
+  }
+  try { routeOverrides = validRouteOverrides(JSON.parse(localStorage.getItem(ROUTE_STORAGE) || '{}')); }
+  catch (e) { /* use automatic routes */ }
+  const automaticRoutes = Object.fromEntries(Object.values(OBJS).map(o => [o.idx, routeForObject(o)]));
+  function effectiveRoute(id) {
+    return Object.prototype.hasOwnProperty.call(routeOverrides, id)
+      ? routeOverrides[id] : automaticRoutes[id];
+  }
+  function rebuildRouteIndex() {
+    for (const key of Object.keys(ROUTE_INDEX)) ROUTE_INDEX[key] = [];
+    for (const o of Object.values(OBJS)) {
+      const route = effectiveRoute(o.idx);
+      if (route && ROUTE_INDEX[route]) ROUTE_INDEX[route].push(o.idx);
+    }
+  }
+  rebuildRouteIndex();
+  let routePicking = false, routeScan = false, routeRevision = 0;
+  let publishedRouteRaw = null;
+  function parseRouteFile(data) {
+    if (!data || data.version !== 1 || !data.routes || typeof data.routes !== 'object' || Array.isArray(data.routes))
+      throw new Error('Invalid route mapping');
+    const valid = validRouteOverrides(data.routes);
+    if (Object.keys(valid).length !== Object.keys(data.routes).length) throw new Error('Invalid IDs or routes');
+    return valid;
+  }
+  function routePayload() {
+    return { version: 1, routes: Object.fromEntries(Object.keys(OBJS).sort((a,b) => Number(a)-Number(b)).map(id => [id, effectiveRoute(id)])) };
+  }
+  async function loadPublishedRoutes() {
+    if (IS_FILE_PROTO) return;
+    const revision = routeRevision;
+    try {
+      const res = await fetch('route_mapping.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const txt = await res.text();
+      const routes = parseRouteFile(JSON.parse(txt));
+      if (!READONLY) {
+        let local = false;
+        try { local = localStorage.getItem(ROUTE_STORAGE) !== null; } catch (e) { /* ignore */ }
+        if (local || revision !== routeRevision) return;
+      }
+      publishedRouteRaw = txt;
+      routeOverrides = routes; rebuildRouteIndex(); updateRoutePicker(); requestDraw();
+    } catch (e) { /* Keep the last valid mapping if unavailable. */ }
+  }
+  const routeSelection = new Set();
+  function saveRouteOverrides() {
+    try { localStorage.setItem(ROUTE_STORAGE, JSON.stringify(routeOverrides)); return true; }
+    catch (e) { return false; }
   }
 
   /* ---- type index lists ---- */
@@ -2136,6 +2193,29 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     ctx.fillStyle = isDark ? '#0b1220' : '#fbfcfe'; ctx.fillRect(0, 0, cssW, cssH);
     const T = getT();
     drawScene(ctx, T, { width: cssW, height: cssH, visible, hover: hoverIdx, markerScale: 1, revcloud: showRevcloud, dark: isDark });
+    if (routePicking && !READONLY) {
+      ctx.save();
+      ctx.strokeStyle = '#f59e0b'; ctx.fillStyle = 'rgba(245,158,11,.22)';
+      ctx.lineWidth = 2.5;
+      for (const id of routeSelection) {
+        const o = OBJS[id];
+        if (!o) continue;
+        if (o.kind === 'pipe') {
+          ctx.beginPath();
+          o.samples.forEach((q, i) => {
+            const x = T.ox + q[0] * T.scale, y = T.oy - q[1] * T.scale;
+            if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          });
+          ctx.stroke();
+        } else {
+          const x = T.ox + o.cx * T.scale, y = T.oy - o.cy * T.scale;
+          const w = Math.max(14, o.w * T.scale + 5), h = Math.max(14, o.h * T.scale + 5);
+          ctx.fillRect(x - w / 2, y - h / 2, w, h);
+          ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+        }
+      }
+      ctx.restore();
+    }
     if (region) {
       const x = Math.min(region.x1, region.x2), y = Math.min(region.y1, region.y2);
       const w = Math.abs(region.x2 - region.x1), h = Math.abs(region.y2 - region.y1);
@@ -2279,6 +2359,35 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const next = state[idx] === target ? 0 : target;
     if (setOne(idx, next)) afterChange();
   }
+  function selectRouteRegion(r) {
+    const x1 = Math.min(r.x1,r.x2), x2 = Math.max(r.x1,r.x2);
+    const y1 = Math.min(r.y1,r.y2), y2 = Math.max(r.y1,r.y2);
+    const T = getT();
+    const inside = (x,y) => x >= x1 && x <= x2 && y >= y1 && y <= y2;
+    for (const b of BLOCKS) {
+      if (visible[b.layer] && inside(T.ox+b.cx*T.scale,T.oy-b.cy*T.scale)) routeSelection.add(b.idx);
+    }
+    if (visible.TTLL) for (const p of PIPES) {
+      let hit = false, prev = null;
+      for (const q of p.samples) {
+        const x = T.ox+q[0]*T.scale, y = T.oy-q[1]*T.scale;
+        if (inside(x,y)) { hit = true; break; }
+        if (prev) {
+          // Clip each segment against the selection rectangle.
+          const dx=x-prev.x, dy=y-prev.y;
+          let lo=0, hi=1;
+          for (const [p0,q0] of [[-dx,prev.x-x1],[dx,x2-prev.x],[-dy,prev.y-y1],[dy,y2-prev.y]]) {
+            if (p0 === 0) { if (q0 < 0) { hi=-1; break; } }
+            else if (p0 < 0) lo=Math.max(lo,q0/p0);
+            else hi=Math.min(hi,q0/p0);
+          }
+          if (lo <= hi) { hit=true; break; }
+        }
+        prev={x,y};
+      }
+      if (hit) routeSelection.add(p.idx);
+    }
+  }
   function applyRegion(r) {
     if (READONLY) return;
     const x1 = Math.min(r.x1, r.x2), x2 = Math.max(r.x1, r.x2), y1 = Math.min(r.y1, r.y2), y2 = Math.max(r.y1, r.y2);
@@ -2316,6 +2425,9 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     if (wantPan) {
       drag = { type: 'pan', sx: p.x, sy: p.y, cx: view.cx, cy: view.cy, moved: 0 };
       cv.classList.add('cursor-grabbing');
+    } else if (e.button === 0 && routePicking && routeScan && !READONLY) {
+      drag = { type: 'routeRegion', sx: p.x, sy: p.y, moved: 0 };
+      region = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
     } else if (e.button === 0 && mode === 'region' && !READONLY) {
       drag = { type: 'region', sx: p.x, sy: p.y, moved: 0 };
       region = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
@@ -2340,7 +2452,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       view.cx = drag.cx - (p.x - drag.sx) / view.scale;
       view.cy = drag.cy + (p.y - drag.sy) / view.scale;
       requestDraw();
-    } else if (drag.type === 'region') {
+    } else if (drag.type === 'region' || drag.type === 'routeRegion') {
       region.x2 = clamp(p.x, 0, cssW); region.y2 = clamp(p.y, 0, cssH);
       requestDraw();
     }
@@ -2352,8 +2464,24 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     const p = localPos(e);
     try { cv.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     if (d.type === 'pending') {
-      if (!READONLY) clickToggle(hitTest(d.sx, d.sy));
+      if (!READONLY && routePicking) {
+        const id = hitTest(d.sx, d.sy);
+        if (id >= 0) {
+          if (routeSelection.has(id)) routeSelection.delete(id); else routeSelection.add(id);
+          updateRoutePicker(); requestDraw();
+        }
+      } else if (!READONLY) clickToggle(hitTest(d.sx, d.sy));
       updateHover(p.x, p.y);
+    } else if (d.type === 'routeRegion') {
+      const r = region; region = null;
+      if (r && !READONLY && routePicking) {
+        if (Math.hypot(r.x2-r.x1, r.y2-r.y1) < 5) {
+          const id = hitTest(r.x1, r.y1);
+          if (id >= 0) routeSelection.add(id);
+        } else selectRouteRegion(r);
+        updateRoutePicker();
+      }
+      requestDraw();
     } else if (d.type === 'region') {
       const r = region; region = null;
       if (r && (Math.abs(r.x2 - r.x1) < 5 && Math.abs(r.y2 - r.y1) < 5)) {
@@ -3047,6 +3175,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   function stateHash() {
     let h = 0x811c9dc5;
     for (let i = 0; i < N; i++) { h ^= (48 + state[i]); h = Math.imul(h, 0x01000193); }
+    const routes = JSON.stringify(routePayload());
+    for (let i=0; i<routes.length; i++) { h ^= routes.charCodeAt(i); h = Math.imul(h,0x01000193); }
     return (h >>> 0).toString(16);
   }
   function b64Utf8(str) {
@@ -3148,11 +3278,32 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     }
   }
 
+  async function publishRouteFile(settings, branch) {
+    const path = (settings.path || 'state.json').split('/').filter(Boolean);
+    path.pop(); path.push('route_mapping.json');
+    const url = 'https://api.github.com/repos/' + encodeURIComponent(settings.owner) + '/' +
+      encodeURIComponent(settings.repo) + '/contents/' + path.map(encodeURIComponent).join('/');
+    const headers = ghHeaders(settings.token);
+    const get = await fetch(url + '?ref=' + encodeURIComponent(branch), { headers, cache:'no-store' });
+    let sha;
+    if (get.ok) { const data = await get.json(); sha = data.sha; }
+    else if (get.status !== 404) throw new Error(ghErrText(get.status, '', 'GET'));
+    const payload = routePayload();
+    payload.publishedAt = new Date().toISOString();
+    const body = { message:'Cập nhật ánh xạ tuyến đường', content:b64Utf8(JSON.stringify(payload)), branch };
+    if (sha) body.sha = sha;
+    const put = await fetch(url, { method:'PUT', headers:Object.assign({'Content-Type':'application/json'},headers),
+      body:JSON.stringify(body) });
+    if (!put.ok) throw new Error('route_mapping.json: ' + ghErrText(put.status, '', 'PUT'));
+  }
   /* ---------------- admin: push state.json to GitHub ---------------- */
   async function syncGitHub(opts) {
     opts = opts || {};
     if (READONLY || syncBusy) return false;
     const s = loadPubSettings();
+    if ((s.path || 'state.json').split('/').filter(Boolean).pop() === 'route_mapping.json') {
+      toast('Tên tệp trạng thái phải khác route_mapping.json.', 'err'); return false;
+    }
     if (!pubConfigured(s)) {
       openSyncModal();
       const el = $('#syncLast');
@@ -3214,6 +3365,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         throw new Error(ghErrText(putRes.status, detail, 'PUT'));
       }
 
+      await publishRouteFile(s, branch);
       const commit = pj && pj.commit && pj.commit.sha ? pj.commit.sha.slice(0, 7) : '';
       s.lastSyncAt = new Date().toISOString();
       s.lastSha = commit;
@@ -3303,6 +3455,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       return false;
     }
     if (!READONLY || pubFetching) return false;
+    await loadPublishedRoutes();
     pubFetching = true;
     if (!opts.silent) setPubStatus('Đang tải trạng thái mới nhất…', 'loading');
     try {
@@ -3393,7 +3546,143 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
   }
 
+  let routePanel, routeToggle;
+  function updateRoutePicker() {
+    if (!routePanel) return;
+    routePanel.querySelector('[data-count]').textContent =
+      'Đã chọn ' + fmtInt(routeSelection.size) + ' đối tượng';
+    const ids = Array.from(routeSelection);
+    routePanel.querySelector('[data-ids]').textContent = ids.length
+      ? ids.slice(0, 20).map(id => '#' + id + ' · ' + (effectiveRoute(id) || 'Chưa gán')).join(', ')
+        + (ids.length > 20 ? ' …' : '')
+      : 'Chưa chọn đối tượng.';
+    for (const button of routePanel.querySelectorAll('[data-needs-selection]')) button.disabled = !ids.length;
+  }
+  function closeRoutePicker() {
+    routePicking = false; routeScan = false; routeSelection.clear();
+    if (cv) cv.style.cursor = '';
+    if (routePanel) {
+      const scan = routePanel.querySelector('[data-scan]');
+      if (scan) { scan.setAttribute('aria-pressed','false'); scan.textContent = 'Quét chọn vùng'; }
+    }
+    if (routePanel) routePanel.hidden = true;
+    if (routeToggle) routeToggle.setAttribute('aria-expanded', 'false');
+    requestDraw();
+  }
+  function initRoutePicker() {
+    const style = document.createElement('style');
+    style.textContent = `
+      .route-tools { position:fixed; right:16px; bottom:48px; z-index:1000;
+        font:14px/1.45 system-ui,sans-serif; color:#0f172a; }
+      .readonly .route-tools, .route-tools [hidden] { display:none !important; }
+      .route-tools button, .route-tools select { font:inherit; border:1px solid #94a3b8;
+        border-radius:7px; padding:7px 10px; background:white; color:#0f172a; cursor:pointer; }
+      .route-tools button:disabled { opacity:.5; cursor:default; }
+      .route-tools > button { background:#1d4ed8; color:white; border-color:#1d4ed8; }
+      .route-tools section { position:absolute; bottom:44px; right:0; width:min(340px,85vw);
+        padding:14px; background:#fff; border:1px solid #cbd5e1; border-radius:12px;
+        box-shadow:0 8px 28px #0003; }
+      .route-tools section > * { margin:0 0 8px; }
+      .route-tools [data-ids] { max-height:72px; overflow:auto; overflow-wrap:anywhere; font-size:12px; }
+      .route-tools .route-actions { display:flex; flex-wrap:wrap; gap:6px; }
+    `;
+    document.head.appendChild(style);
+    const root = document.createElement('div'); root.className = 'route-tools';
+    root.innerHTML = `<button type="button" aria-expanded="false">Thiết lập objectID</button>
+      <section hidden aria-label="Thiết lập tuyến đường">
+        <h3>Phân loại theo tuyến</h3>
+        <p>Nhấp từng đối tượng trên bản đồ để chọn hoặc bỏ chọn. Kéo để di chuyển, cuộn để phóng to.</p>
+        <div class="route-actions">
+          <button type="button" data-scan aria-pressed="false">Quét chọn vùng</button>
+        </div>
+        <strong data-count></strong><div data-ids></div>
+        <select aria-label="Tuyến đường"></select>
+        <div class="route-actions">
+          <button type="button" data-assign data-needs-selection>Gán tuyến</button>
+          <button type="button" data-auto data-needs-selection>Về tự động</button>
+          <button type="button" data-none data-needs-selection>Bỏ tuyến</button>
+          <button type="button" data-clear data-needs-selection>Bỏ chọn</button>
+        </div>
+        <div class="route-actions">
+          <button type="button" data-export>Xuất ánh xạ</button>
+          <button type="button" data-import>Nhập ánh xạ</button>
+          <button type="button" data-close>Đóng</button>
+        </div>
+        <input type="file" accept=".json,application/json" hidden>
+      </section>`;
+    document.body.appendChild(root);
+    routeToggle = root.querySelector('button'); routePanel = root.querySelector('section');
+    const find = selector => routePanel.querySelector(selector);
+    const select = find('select');
+    for (const r of ROUTE_CONFIGS) {
+      const option = document.createElement('option');
+      option.value = r.key; option.textContent = r.label; select.appendChild(option);
+    }
+    const scanButton = find('[data-scan]');
+    function setRouteScan(on) {
+      routeScan = on;
+      scanButton.setAttribute('aria-pressed', String(on));
+      scanButton.textContent = on ? 'Đang quét vùng · Tắt' : 'Quét chọn vùng';
+      cv.style.cursor = on ? 'crosshair' : '';
+    }
+    scanButton.onclick = () => { if (!READONLY) setRouteScan(!routeScan); };
+    routeToggle.onclick = () => {
+      if (READONLY) return;
+      if (routePicking) { closeRoutePicker(); return; }
+      setMode('click');
+      routePicking = true; routePanel.hidden = false;
+      routeToggle.setAttribute('aria-expanded', 'true');
+      updateRoutePicker(); requestDraw();
+    };
+    function commitRoute(action) {
+      if (READONLY || !routePicking || !routeSelection.size) return;
+      for (const id of routeSelection) {
+        if (action === 'auto') delete routeOverrides[id];
+        else routeOverrides[id] = action === 'none' ? null : select.value;
+      }
+      routeRevision++;
+      const saved = saveRouteOverrides();
+      rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); requestDraw();
+      onStateChangedForSync();
+      toast(saved ? 'Đã lưu phân loại tuyến trên trình duyệt.' : 'Không lưu được cục bộ. Hãy xuất ánh xạ JSON.', saved ? 'ok' : 'err');
+    }
+    find('[data-assign]').onclick = () => commitRoute('assign');
+    find('[data-auto]').onclick = () => commitRoute('auto');
+    find('[data-none]').onclick = () => commitRoute('none');
+    find('[data-clear]').onclick = () => { routeSelection.clear(); updateRoutePicker(); requestDraw(); };
+    find('[data-close]').onclick = closeRoutePicker;
+    find('[data-export]').onclick = () => {
+      if (READONLY) return;
+      downloadBlob(new Blob([JSON.stringify({ version: 1, routes: routeOverrides }, null, 2)],
+        { type: 'application/json' }), 'route_mapping.json');
+    };
+    const file = find('input');
+    find('[data-import]').onclick = () => { if (!READONLY) file.click(); };
+    file.onchange = async () => {
+      const chosen = file.files[0]; file.value = '';
+      if (!chosen || READONLY) return;
+      try {
+        const data = JSON.parse(await chosen.text());
+        if (READONLY) return;
+        if (!data || data.version !== 1 || !data.routes || typeof data.routes !== 'object' || Array.isArray(data.routes))
+          throw new Error('Invalid mapping');
+        const valid = validRouteOverrides(data.routes);
+        if (Object.keys(valid).length !== Object.keys(data.routes).length) throw new Error('Invalid IDs or routes');
+        routeOverrides = Object.assign({}, routeOverrides, valid);
+        routeRevision++;
+        onStateChangedForSync();
+        const saved = saveRouteOverrides();
+        rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); requestDraw();
+        toast(saved ? 'Đã nhập và lưu ánh xạ.' : 'Đã nhập nhưng chưa lưu được cục bộ.', saved ? 'ok' : 'err');
+      } catch (e) { toast('Tệp ánh xạ không hợp lệ.', 'err'); }
+    };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && routePicking) closeRoutePicker(); });
+    updateRoutePicker();
+  }
+
   function applyAuthMode() {
+    if (READONLY && routePicking) closeRoutePicker();
+    if (READONLY) loadPublishedRoutes();
     document.body.classList.toggle('readonly', READONLY);
     const chip = $('#modeChip');
     if (READONLY) {
@@ -3412,6 +3701,10 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   function enterAdminMode(opts) {
     opts = opts || {};
     READONLY = false;
+    try {
+      const local = localStorage.getItem(ROUTE_STORAGE);
+      if (local !== null) { routeOverrides = validRouteOverrides(JSON.parse(local)); rebuildRouteIndex(); }
+    } catch (e) { /* Keep current mapping. */ }
     stopPubPolling();
     if (opts.remember) {
       try { localStorage.setItem(ADMIN_AUTH_KEY, ADMIN_PASS_HASH); } catch (e) { /* ignore */ }
@@ -3544,6 +3837,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     initThemeUI();
     startLiveClock();
     initInteract();
+    initRoutePicker();
+    loadPublishedRoutes();
     initUI();
     initSyncUI();
     initReadonly();
