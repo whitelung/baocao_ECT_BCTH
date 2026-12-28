@@ -478,6 +478,10 @@ body.dark .sync-help{border-top-color:#243249}
         <div id="stats"></div>
       </section>
 
+      <section class="card">
+        <div class="card-kicker">Khối lượng lũy kế theo tuyến đường</div>
+        <div id="routeSummary"></div>
+      </section>
       <section class="card layers-card">
         <div class="card-kicker">Lớp hiển thị</div>
         <div id="layerToggles"></div>
@@ -1081,6 +1085,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     { key: 'D14', label: 'Đường D14', textPattern: /ĐƯỜNG\s+D14\b/i },
     { key: 'D16', label: 'Đường D16', textPattern: /ĐƯỜNG\s+D16\b/i },
     { key: 'PB-BC-CĐ', label: 'Đường PB-BC-CĐ (Phước Bình - Bàu Cạn - Cẩm Đường)', textPattern: /(?:PHƯỚC\s+BÌNH.*BÀU\s+CẠN.*CẨM\s+ĐƯỜNG|ĐƯỜNG\s+BÀU\s+CẠN)/i },
+    { key: 'OTHER', label: 'Các tuyến còn lại', textPattern: /Các tuyến còn lại/i },
   ];
 
   /* ---- gom nhóm hiển thị / thống kê (theo yêu cầu người dùng) ----
@@ -1334,8 +1339,8 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
   catch (e) { /* use automatic routes */ }
   const automaticRoutes = Object.fromEntries(Object.values(OBJS).map(o => [o.idx, routeForObject(o)]));
   function effectiveRoute(id) {
-    return Object.prototype.hasOwnProperty.call(routeOverrides, id)
-      ? routeOverrides[id] : automaticRoutes[id];
+    return (Object.prototype.hasOwnProperty.call(routeOverrides, id)
+      ? routeOverrides[id] : automaticRoutes[id]) || 'OTHER';
   }
   function rebuildRouteIndex() {
     for (const key of Object.keys(ROUTE_INDEX)) ROUTE_INDEX[key] = [];
@@ -1371,7 +1376,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         if (local || revision !== routeRevision) return;
       }
       publishedRouteRaw = txt;
-      routeOverrides = routes; rebuildRouteIndex(); updateRoutePicker(); requestDraw();
+      routeOverrides = routes; rebuildRouteIndex(); updateRoutePicker(); updateRouteSummary(); requestDraw();
     } catch (e) { /* Keep the last valid mapping if unavailable. */ }
   }
   const routeSelection = new Set();
@@ -1599,6 +1604,13 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     });
   }
 
+  function routeStatsSnapshot() {
+    return computeRouteStats().map(row => {
+      const ttll = { ...row.categories.ttll };
+      for (const key of ['todayLen','doneLen','totalLen']) ttll[key] = Math.round(ttll[key]*100)/100;
+      return { ...row, categories: { ...row.categories, ttll } };
+    });
+  }
   /* ---- JSON import/export ---- */
   function buildExportObject() {
     const st = computeStats();
@@ -1623,6 +1635,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         },
         trungThe: { done: st.per['TRUNGTHE/tru_18m'].done + st.per['TRUNGTHE/tru_20m'].done + st.per['TRUNGTHE/tru_doi_18m'].done + st.per['TRUNGTHE/tru_doi_20m'].done, today: st.per['TRUNGTHE/tru_18m'].today + st.per['TRUNGTHE/tru_20m'].today + st.per['TRUNGTHE/tru_doi_18m'].today + st.per['TRUNGTHE/tru_doi_20m'].today, total: st.per['TRUNGTHE/tru_18m'].total + st.per['TRUNGTHE/tru_20m'].total + st.per['TRUNGTHE/tru_doi_18m'].total + st.per['TRUNGTHE/tru_doi_20m'].total },
         ttllHoGa: { done: st.per['TTLL/hogattll'].done, today: st.per['TTLL/hogattll'].today, total: st.per['TTLL/hogattll'].total },
+        byRoute: routeStatsSnapshot(),
         ttllPipe: { doneCount: st.pipeStat.done, todayCount: st.pipeStat.today, totalCount: st.pipeStat.total, doneLengthM: Math.round(st.pipeStat.doneLen * 100) / 100, todayLengthM: Math.round(st.pipeStat.todayLen * 100) / 100, totalLengthM: Math.round(st.pipeStat.len * 100) / 100 },
       },
     };
@@ -2185,7 +2198,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     requestAnimationFrame(drawNow);
   }
   const routeColors = ['#ffb020','#22c55e','#38bdf8','#f472b6','#a78bfa','#2dd4bf',
-    '#fb923c','#facc15','#60a5fa','#f87171','#e879f9'];
+    '#fb923c','#facc15','#60a5fa','#f87171','#e879f9','#14b8a6'];
   let previewRoute = 'D1', previewAllRoutes = false, savedRouteVisibility = null;
   function drawRouteEditing(ctx, T) {
     drawBase(ctx, T, { width:cssW, height:cssH, baseLineW:1, dark:isDark });
@@ -2695,6 +2708,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       html += `</div>`;
     }
     $('#stats').innerHTML = html;
+    updateRouteSummary();
 
     // undo/redo/reset buttons
     $('#btnUndo').disabled = undoStack.length === 0;
@@ -2702,6 +2716,21 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
     $('#btnReset').disabled = st.done === 0;
   }
 
+  function updateRouteSummary() {
+    const el = $('#routeSummary');
+    if (!el) return;
+    const opened = new Set(Array.from(el.querySelectorAll('details[open]'), d => d.dataset.route));
+    el.innerHTML = computeRouteStats().map(row => {
+      const c = row.categories, t = c.ttll;
+      return `<details data-route="${escHtml(row.key)}" ${opened.has(row.key) ? 'open' : ''} style="padding:5px 0;border-bottom:1px solid #94a3b844">
+        <summary style="cursor:pointer;font-weight:600">${escHtml(row.label)}</summary>
+        <div>Trung thế <b>${fmtInt(c.trungThe.done)} / ${fmtInt(c.trungThe.total)}</b></div>
+        <div>Chiếu sáng <b>${fmtInt(c.chieuSang.done)} / ${fmtInt(c.chieuSang.total)}</b></div>
+        <div>Hố ga <b>${fmtInt(t.doneHoga)} / ${fmtInt(t.totalHoga)}</b></div>
+        <div>Ống TTLL <b>${fmtLen(t.doneLen)} / ${fmtLen(t.totalLen)} m</b></div>
+      </details>`;
+    }).join('');
+  }
   function allIndices() { const a = new Array(N); for (let i = 0; i < N; i++) a[i] = i; return a; }
 
   function initUI() {
@@ -3092,7 +3121,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
 
     const x0 = 15, y0 = 36, w = 390;
     const cCategory = x0 + 3, cToday = x0 + 205, cDone = x0 + 270, cTotal = x0 + 335;
-    const headerH = 11.5, rowH = 7.0;
+    const headerH = 11.5, rowH = Math.min(7, (278-y0-11.5)/(routeRows.length*3));
     ctx.fillStyle = '#eef2f7'; rrect(ctx, x0, y0, w, headerH, 1.4); ctx.fill();
     txt(ctx, 'TUYẾN / HẠNG MỤC', cCategory, y0 + 7.6, 4.65, '#64748b', 800);
     txt(ctx, 'TRONG NGÀY', cToday, y0 + 7.6, 4.65, '#0e7490', 800, 'right');
@@ -3672,7 +3701,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         <div class="route-actions">
           <button type="button" data-assign data-needs-selection>Gán tuyến</button>
           <button type="button" data-auto data-needs-selection>Về tự động</button>
-          <button type="button" data-none data-needs-selection>Bỏ tuyến</button>
+          <button type="button" data-none data-needs-selection>Chuyển vào tuyến còn lại</button>
           <button type="button" data-clear data-needs-selection>Bỏ chọn</button>
         </div>
         <div class="route-actions">
@@ -3728,11 +3757,11 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
       if (READONLY || !routePicking || !routeSelection.size) return;
       for (const id of routeSelection) {
         if (action === 'auto') delete routeOverrides[id];
-        else routeOverrides[id] = action === 'none' ? null : select.value;
+        else routeOverrides[id] = action === 'none' ? 'OTHER' : select.value;
       }
       routeRevision++;
       const saved = saveRouteOverrides();
-      rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); requestDraw();
+      rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); updateRouteSummary(); requestDraw();
       toast(saved ? 'Đã lưu phân loại tuyến trên trình duyệt.' : 'Không lưu được cục bộ. Hãy xuất ánh xạ JSON.', saved ? 'ok' : 'err');
     }
     find('[data-assign]').onclick = () => commitRoute('assign');
@@ -3760,7 +3789,7 @@ window.XREF_DATA = {"meta":{"source":"XREF_SDD.dwg","units":"m","generated":"202
         routeOverrides = Object.assign({}, routeOverrides, valid);
         routeRevision++;
         const saved = saveRouteOverrides();
-        rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); requestDraw();
+        rebuildRouteIndex(); routeSelection.clear(); updateRoutePicker(); updateRouteSummary(); requestDraw();
         toast(saved ? 'Đã nhập và lưu ánh xạ.' : 'Đã nhập nhưng chưa lưu được cục bộ.', saved ? 'ok' : 'err');
       } catch (e) { toast('Tệp ánh xạ không hợp lệ.', 'err'); }
     };
